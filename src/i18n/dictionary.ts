@@ -52,12 +52,6 @@ export const dictionary = {
     ka: 'შესვლა ვერ მოხერხდა. შეამოწმეთ მონაცემები და სცადეთ ხელახლა.',
   },
   'session.demoAccounts': { en: 'Demo accounts', ka: 'სატესტო ანგარიშები' },
-  'session.google': { en: 'Sign in with Google', ka: 'Google-ით შესვლა' },
-  'session.googleDenied': {
-    en: 'Sign-in failed. Your account must be created by an administrator before you can sign in with Google.',
-    ka: 'შესვლა ვერ მოხერხდა. ანგარიში წინასწარ უნდა შექმნას ადმინისტრატორმა.',
-  },
-  'session.or': { en: 'or', ka: 'ან' },
   'session.backToWebsite': { en: 'Back to website', ka: 'ვებსაიტზე დაბრუნება' },
   'session.offlinePrototype': {
     en: 'Offline browser prototype',
@@ -501,6 +495,10 @@ export const dictionary = {
   'admin.user.duplicateEmail': {
     en: 'Warning: another account already uses this email address. Sign-in will match only one of them.',
     ka: 'გაფრთხილება: ეს ელფოსტა უკვე გამოიყენება სხვა ანგარიშზე.',
+  },
+  'admin.user.partialOversightScope': {
+    en: 'Note: Risk Managers and Auditors see only risks inside their business unit scope. To cover the whole organisation, grant the top-level unit.',
+    ka: 'შენიშვნა: რისკ-მენეჯერი და აუდიტორი ხედავს მხოლოდ თავისი ბიზნეს-ერთეულის არეალის რისკებს. მთელი ორგანიზაციისთვის მიანიჭეთ უმაღლესი დონის ერთეული.',
   },
   'admin.user.passwordNote': {
     en: 'Phase 1 demo credential, stored in plain text. Not production security.',

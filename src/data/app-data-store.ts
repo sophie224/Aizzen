@@ -59,6 +59,14 @@ export class AppDataStore {
 
   #snapshot: StoreSnapshot = { status: 'idle', state: null, error: null }
 
+  /**
+   * Tail of the write queue. Writes run strictly one after another, so each
+   * mutator sees the state the previous write produced. Without this, two
+   * updates started together would both clone the same state and the second
+   * save would silently discard the first.
+   */
+  #queue: Promise<unknown> = Promise.resolve()
+
   constructor(options: AppDataStoreOptions) {
     this.#repository = options.repository
     this.#clock = options.clock ?? (() => new Date().toISOString())
@@ -84,13 +92,36 @@ export class AppDataStore {
   }
 
   /**
-   * Runs one mutation through the pipeline.
+   * Re-reads state written elsewhere — another browser tab — and publishes it.
+   *
+   * Queued like a write, so it never lands in the middle of one, and it does
+   * not pass through `loading`: guards keep rendering instead of flashing a
+   * spinner. Later mutations then start from the other tab's data rather
+   * than overwriting it.
+   */
+  refresh(): Promise<void> {
+    return this.#enqueue(async () => {
+      try {
+        const state = await this.#repository.getState()
+        this.#publish({ status: 'ready', state, error: null })
+      } catch (error) {
+        this.#publish({ ...this.#snapshot, error: describe(error) })
+      }
+    })
+  }
+
+  /**
+   * Runs one mutation through the pipeline, after any write already queued.
    *
    * On a write failure the previously published state is retained and the
    * error is surfaced, so a caller can keep its modal draft open
    * (ARCHITECTURE.md §10).
    */
-  async update(recipe: UpdateRecipe): Promise<AppState> {
+  update(recipe: UpdateRecipe): Promise<AppState> {
+    return this.#enqueue(() => this.#applyUpdate(recipe))
+  }
+
+  async #applyUpdate(recipe: UpdateRecipe): Promise<AppState> {
     const current = this.#requireState()
 
     // 2. deep-clone — the mutator never touches published state.
@@ -122,17 +153,21 @@ export class AppDataStore {
     }
   }
 
-  async reset(): Promise<AppState> {
-    const state = await this.#repository.reset()
-    this.#publish({ status: 'ready', state, error: null })
-    return state
+  reset(): Promise<AppState> {
+    return this.#enqueue(async () => {
+      const state = await this.#repository.reset()
+      this.#publish({ status: 'ready', state, error: null })
+      return state
+    })
   }
 
   /** Leaves published state untouched when the payload is rejected. */
-  async importJson(text: string): Promise<AppState> {
-    const state = await this.#repository.importJson(text)
-    this.#publish({ status: 'ready', state, error: null })
-    return state
+  importJson(text: string): Promise<AppState> {
+    return this.#enqueue(async () => {
+      const state = await this.#repository.importJson(text)
+      this.#publish({ status: 'ready', state, error: null })
+      return state
+    })
   }
 
   exportJson(): string {
@@ -141,6 +176,13 @@ export class AppDataStore {
 
   clearError(): void {
     if (this.#snapshot.error !== null) this.#publish({ ...this.#snapshot, error: null })
+  }
+
+  /** Chains a write behind the previous one; a failure never blocks the queue. */
+  #enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(task)
+    this.#queue = run.catch(() => undefined)
+    return run
   }
 
   #requireState(): AppState {

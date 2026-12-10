@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { useAppData } from '../../data/app-data-context.ts'
 import { resolveSessionUser } from '../../domain/auth/index.ts'
-import { useAuthService } from './auth-service-context.ts'
 import { useSessionRepository } from './session-repository-context.ts'
 import { useSessionStore } from './session-store.ts'
 
@@ -19,7 +18,6 @@ import { useSessionStore } from './session-store.ts'
 export function SessionBootstrap({ children }: { children: ReactNode }) {
   const { state, status } = useAppData()
   const sessionRepository = useSessionRepository()
-  const authService = useAuthService()
   const setCurrentUser = useSessionStore((session) => session.setCurrentUser)
   const markSessionRestored = useSessionStore((session) => session.markSessionRestored)
   const sessionRestored = useSessionStore((session) => session.sessionRestored)
@@ -27,36 +25,19 @@ export function SessionBootstrap({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (sessionRestored || status !== 'ready' || !state) return
 
-    let cancelled = false
+    const persistedId = sessionRepository.read()
+    // Re-validated against AppState — a deactivated account is refused.
+    const user = resolveSessionUser(state.users, persistedId)
 
-    const restore = async () => {
-      /*
-       * The server session wins when one exists: it is the authenticated
-       * source. The local reference is the Phase 1 credential fallback.
-       */
-      const remoteId = authService.enabled ? await authService.readSession() : null
-      if (cancelled) return
-
-      const persistedId = remoteId ?? sessionRepository.read()
-      // Re-validated against AppState either way — a deactivated account is
-      // refused however it signed in.
-      const user = resolveSessionUser(state.users, persistedId)
-
-      if (user) {
-        setCurrentUser(user.id)
-      } else if (persistedId) {
-        sessionRepository.clear()
-        setCurrentUser(null)
-      }
-
-      markSessionRestored()
+    if (user) {
+      setCurrentUser(user.id)
+    } else if (persistedId) {
+      sessionRepository.clear()
+      setCurrentUser(null)
     }
 
-    void restore()
-    return () => {
-      cancelled = true
-    }
-  }, [state, status, sessionRestored, sessionRepository, authService, setCurrentUser, markSessionRestored])
+    markSessionRestored()
+  }, [state, status, sessionRestored, sessionRepository, setCurrentUser, markSessionRestored])
 
   return <>{children}</>
 }

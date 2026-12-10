@@ -7,7 +7,6 @@ import { pickLanguage, useTranslation } from '../../i18n/index.ts'
 import { BrandMark } from '../../ui/brand-mark.tsx'
 import { IconChevronLeft, IconChevronRight, IconShield, IconWarning } from '../../ui/icons.tsx'
 import { initialsOf } from '../../ui/initials.ts'
-import { useAuthService } from '../session/auth-service-context.ts'
 import { useAuth } from '../session/use-auth.ts'
 import { useCurrentUser } from '../session/use-current-user.ts'
 import './sign-in.css'
@@ -20,9 +19,7 @@ import './sign-in.css'
  * Phase 2 SSO placeholder and the demo directory.
  *
  * Credentials are demo-only and verified against AppState in plain text — a
- * documented Phase 1 limitation, not production authentication. The
- * "Sign in with Google" button and its server-side token validation arrive in
- * M15, at which point this form becomes the local break-glass path.
+ * documented Phase 1 limitation, not production authentication.
  *
  * Heading levels are the one deliberate difference from v7: the page's h1 is
  * "Sign in" rather than the marketing headline, because signing in is what the
@@ -38,7 +35,6 @@ export function SignInPage() {
   const { state } = useAppData()
   const { user } = useCurrentUser()
   const { signIn } = useAuth()
-  const authService = useAuthService()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -90,7 +86,6 @@ export function SignInPage() {
   const scale = state ? `${scaleName(state.matrix, language)} ${t('admin.matrix.suffix')}` : ''
 
   const demoAccounts = state?.users.filter((candidate) => candidate.status === 'Active') ?? []
-  const googleDenied = new URLSearchParams(location.search).get('error') === 'denied'
 
   return (
     <main className="login-page">
@@ -182,33 +177,6 @@ export function SignInPage() {
               <h1>{t('session.signIn')}</h1>
             </span>
           </div>
-
-          {/*
-           * A denied Google sign-in returns here with ?error=denied. The message
-           * is generic and never says whether the address is registered.
-           */}
-          {googleDenied ? (
-            <p role="alert" className="login-error">
-              <IconWarning size={16} />
-              {t('session.googleDenied')}
-            </p>
-          ) : null}
-
-          {authService.enabled ? (
-            <>
-              <button
-                type="button"
-                className="login-google"
-                onClick={() => {
-                  // Full-page redirect: the flow runs server-side from here.
-                  authService.startGoogleSignIn()
-                }}
-              >
-                {t('session.google')}
-              </button>
-              <p className="login-divider">{t('session.or')}</p>
-            </>
-          ) : null}
 
           <form className="login-form" onSubmit={(event) => void handleSubmit(event)} noValidate>
             <div className="login-field">

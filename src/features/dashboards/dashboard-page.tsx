@@ -29,6 +29,7 @@ import { resolveCssColor } from '../../ui/resolve-color.ts'
 import { ChartGlyph } from './chart-glyph.tsx'
 import { computeChartData, type ChartData } from '../../domain/dashboard/series.ts'
 import { WidgetBody } from './dashboard-widget.tsx'
+import { localIsoDate } from '../../domain/dates/index.ts'
 import './dashboards.css'
 
 /*
@@ -111,7 +112,7 @@ export function ConfigurableDashboards() {
     index,
     auditEvents: state.auditEvents,
     dashboards: state.dashboards,
-    today: new Date().toISOString().slice(0, 10),
+    today: localIsoDate(new Date()),
     language,
   }
 

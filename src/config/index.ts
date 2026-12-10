@@ -6,9 +6,8 @@
  * to the application's business logic" (ARCHITECTURE.md §4). This module is
  * that seam: switching adapters must touch only this file and src/data.
  *
- * NO SECRETS. Everything here ships to the browser in the bundle. The Google
- * client secret, AWS credentials and API tokens live server-side, in
- * environment variables or a secrets manager (ARCHITECTURE.md §6.2, §11).
+ * NO SECRETS. Everything here ships to the browser in the bundle. AWS
+ * credentials and API tokens live server-side, in environment variables or a secrets manager (ARCHITECTURE.md §6.2, §11).
  */
 
 export const STORAGE_ADAPTERS = ['local', 'onPremiseApi', 'awsApi'] as const
@@ -24,12 +23,6 @@ export interface AppConfig {
    * the hidden link.
    */
   controlRegistersEnabled: boolean
-  /**
-   * Origin of the Aizzen auth service. Empty disables Google sign-in and the
-   * app falls back to Phase 1 credential login. Public by design — the client
-   * secret lives only on the service.
-   */
-  authServiceUrl: string
   /** Which AppRepository implementation to construct. */
   storageAdapter: StorageAdapterName
   /**
@@ -62,5 +55,4 @@ export const appConfig: AppConfig = {
     (import.meta.env.VITE_FEATURE_CONTROL_REGISTERS as string | undefined) !== 'off',
   storageAdapter: readAdapter(import.meta.env.VITE_STORAGE_ADAPTER as string | undefined),
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '',
-  authServiceUrl: (import.meta.env.VITE_AUTH_SERVICE_URL as string | undefined) ?? '',
 }

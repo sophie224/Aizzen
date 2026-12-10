@@ -34,6 +34,7 @@ import { RiskEditorModal } from '../risk-editor/risk-editor-modal.tsx'
 import { RegisterTable } from './register-table.tsx'
 import { RegisterToolbar } from './register-toolbar.tsx'
 import { SavedViewsBar } from './saved-views-bar.tsx'
+import { localIsoDate } from '../../domain/dates/index.ts'
 import './register.css'
 
 /*
@@ -152,7 +153,7 @@ export function RegisterPage() {
       index,
       state.businessUnits,
       state.matrix,
-      new Date().toISOString().slice(0, 10),
+      localIsoDate(new Date()),
     )
   }, [state, index, scoped, search, filters, sort])
 
@@ -196,7 +197,7 @@ export function RegisterPage() {
 
   const reconciled = reconcileVisibleColumns(current.configuration.visibleColumns, columns)
   const showCreate = canCreateRisk(context)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate(new Date())
 
   // --- saved views: one mutation each, through the single transaction --------
 

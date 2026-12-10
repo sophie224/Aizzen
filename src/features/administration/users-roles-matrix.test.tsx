@@ -129,6 +129,34 @@ describe('user editor validation', () => {
     // Phase 1 does not enforce uniqueness; the warning surfaces the collision.
     expect(await screen.findByText(/another account already uses this email/i)).toBeInTheDocument()
   })
+
+  /** The seeded Risk Manager's address — the dev seed and the legacy fixture differ. */
+  const managerEmail = () =>
+    persisted().users.find((candidate) => candidate.id === 'usr_manager')?.email ?? 'usr_manager'
+
+  it('warns when a Risk Manager is scoped below the top-level unit', async () => {
+    await seed((state) => {
+      const manager = state.users.find((candidate) => candidate.id === 'usr_manager')
+      if (manager) manager.businessUnitIds = ['bu_technology']
+    })
+    renderAdmin()
+    const user = await openSection('Users')
+
+    const row = (await screen.findByText(managerEmail())).closest('tr')
+    await user.click(within(row as HTMLElement).getByRole('button', { name: 'Edit' }))
+
+    expect(await screen.findByText(/grant the top-level unit/i)).toBeInTheDocument()
+  })
+
+  it('does not warn for an enterprise-wide Risk Manager', async () => {
+    renderAdmin()
+    const user = await openSection('Users')
+
+    const row = (await screen.findByText(managerEmail())).closest('tr')
+    await user.click(within(row as HTMLElement).getByRole('button', { name: 'Edit' }))
+
+    expect(screen.queryByText(/grant the top-level unit/i)).not.toBeInTheDocument()
+  })
 })
 
 describe('direct and inherited business unit scope', () => {

@@ -19,6 +19,7 @@ import { RiskEditorModal, type TabId as EditorTabId } from '../risk-editor/risk-
 import { AssessmentMatrix } from './assessment-matrix.tsx'
 import { MatrixGuidance } from './matrix-guidance.tsx'
 import { ResidualTrendChart } from './residual-trend-chart.tsx'
+import { localIsoDate } from '../../domain/dates/index.ts'
 import './risk-view.css'
 
 /*
@@ -100,7 +101,7 @@ export function RiskViewPage() {
     )
   }
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate(new Date())
   const category = state.categories.find((candidate) => candidate.id === risk.categoryId)
   const userName = (id: string) => state.users.find((candidate) => candidate.id === id)?.name ?? '—'
   const actionOwners = [...new Set(risk.actions.map((action) => action.ownerId))].filter(Boolean)

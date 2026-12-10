@@ -239,12 +239,6 @@ describe('seed users', () => {
       expect(user.businessUnitIds.length).toBeGreaterThan(0)
     }
   })
-
-  it('has no user pre-linked to a Google account', () => {
-    // Linking happens on first verified sign-in, never in seed data
-    // (ARCHITECTURE.md §6.2).
-    expect(createSeedState().users.every((user) => user.googleSub === undefined)).toBe(true)
-  })
 })
 
 describe('seed reporting defaults', () => {

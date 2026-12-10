@@ -48,6 +48,7 @@ import { visibleControls } from '../../domain/controls/index.ts'
 import { AssessmentMatrix } from '../risk-view/assessment-matrix.tsx'
 import { MatrixGuidance } from '../risk-view/matrix-guidance.tsx'
 import { RatingChip } from '../../ui/rating-chip.tsx'
+import { localIsoDate } from '../../domain/dates/index.ts'
 import './risk-editor.css'
 
 /*
@@ -151,7 +152,7 @@ function RiskEditor({ risk, initialTab, onClose, onSaved, state, user, context }
         businessUnits: state.businessUnits,
         customAttributes: state.customAttributes,
         risks: state.risks,
-        today: new Date().toISOString().slice(0, 10),
+        today: localIsoDate(new Date()),
         id: generateId('risk'),
       }),
   )
@@ -223,7 +224,7 @@ function RiskEditor({ risk, initialTab, onClose, onSaved, state, user, context }
       original: risk,
       draft: authorised,
       actorId: user.id,
-      today: new Date().toISOString().slice(0, 10),
+      today: localIsoDate(new Date()),
       now: new Date().toISOString(),
       historyId: generateId('hist'),
       generatedRef: nextRiskReference(authorised.businessUnitId, state.businessUnits, state.risks),
@@ -1123,7 +1124,7 @@ function ActionsTab({
     id: generateId('act'), title: '', description: '', deliverable: '',
     ownerId: candidates[0]?.id ?? draft.riskOwnerId,
     // Default due date is today + 3 months (ARCHITECTURE.md §3.4).
-    dueDate: new Date(Date.now() + 92 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    dueDate: localIsoDate(new Date(Date.now() + 92 * 24 * 60 * 60 * 1000)),
     status: 'Not Started', priority: 'Medium', progress: 0, notes: '',
   })
 

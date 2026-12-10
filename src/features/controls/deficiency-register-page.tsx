@@ -22,6 +22,7 @@ import { ScaleChip } from './scale-chip.tsx'
 import { TableSkeleton } from './register-table-states.tsx'
 import { useDebounced } from './use-debounced.ts'
 import { useColumnOrder } from './use-column-order.ts'
+import { localIsoDate } from '../../domain/dates/index.ts'
 import './controls.css'
 
 /*
@@ -92,7 +93,7 @@ export function DeficiencyRegisterPage() {
   }
 
   const config = state.controlConfig
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate(new Date())
   const canCreate = canCreateControl(context)
   const filteredControl = controlFilter === '' ? null : controlsById.get(controlFilter) ?? null
   const filtered = settledSearch !== '' || classificationFilter !== '' || controlFilter !== ''

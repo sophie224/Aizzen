@@ -24,9 +24,8 @@ import './request-demo.css'
  *
  * The front door for a visitor who is not a user yet. It is marketing intake
  * and nothing more: a submission creates no account, grants no permission and
- * changes no risk data. Accounts stay administrator-created, which is the same
- * rule that keeps Google sign-in from auto-provisioning anybody
- * (ARCHITECTURE.md §6.2).
+ * changes no risk data. Accounts stay administrator-created — nobody is ever
+ * auto-provisioned (ARCHITECTURE.md §6).
  *
  * Copy — headline, description, highlights, the consent sentence and the
  * acknowledgement — is site content edited in Website Administration, so no

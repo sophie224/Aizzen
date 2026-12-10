@@ -37,6 +37,7 @@ import {
   WidgetEmpty,
   WidgetFrame,
 } from './analytics-widgets.tsx'
+import { localIsoDate } from '../../domain/dates/index.ts'
 import './analytics.css'
 
 /*
@@ -100,7 +101,7 @@ export function AnalyticsDashboard() {
       categories: state.categories,
       matrix: state.matrix,
       index,
-      today: new Date().toISOString().slice(0, 10),
+      today: localIsoDate(new Date()),
       language,
       includeEmptyBusinessUnits: showEmptyUnits,
     })

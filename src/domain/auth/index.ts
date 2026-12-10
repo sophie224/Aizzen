@@ -5,7 +5,7 @@ import type { User } from '../types/index.ts'
  *
  * THIS IS NOT PRODUCTION AUTHENTICATION. Passwords are compared in plain text
  * against demo credentials held in AppState. It exists to exercise the role
- * and scope model; M15 replaces it with Google Sign-In backed by server-side
+ * and scope model; Phase 2 replaces it with authentication backed by server-side
  * token validation and an HttpOnly session cookie.
  *
  * Known and accepted Phase 1 limitations, documented in docs/SECURITY-PHASE-1.md:

@@ -3,7 +3,7 @@
 **Source of truth:** `docs/RM_Platform.pdf` (PRD v0.1 + as-built addendum, AIZEN Risk & Compliance 4.1.0).
 **Status:** target architecture for the refactor of `app.html` (single-file build) into a modular React + TypeScript SPA, with a Phase 2 backend cutover path.
 
-> **Precedence rule.** Where the PRD (pp. 1–7: principles, scope, storage, branding, roles, admin, auth, Google Sign-In) conflicts with the addendum manuals (pp. 8–74, "Old Aizen documentation"), **the PRD wins**. Within the addendum, source priority is: Risk Rating Matrix 2026 → ERM Framework v1.0 → Risk Category Library 2026 → LEG-POL-001 → Change Requests → AIZEN 4.1.0 as-built code.
+> **Precedence rule.** Where the PRD (pp. 1–7: principles, scope, storage, branding, roles, admin, auth) conflicts with the addendum manuals (pp. 8–74, "Old Aizen documentation"), **the PRD wins**. Within the addendum, source priority is: Risk Rating Matrix 2026 → ERM Framework v1.0 → Risk Category Library 2026 → LEG-POL-001 → Change Requests → AIZEN 4.1.0 as-built code.
 
 ---
 
@@ -211,7 +211,7 @@ Global `auditEvents` powers Recent Activity and Administration review; the risk-
 - **Category** — two levels: `level1En` (required), `level1Ka`, `level2En` (required), `level2Ka`, `active`. Seed library: 5 Level 1 groups, 38 Level 2 categories. Never hard-delete a used category — deactivate; old risks keep the reference and historical reporting still resolves the label.
 - **Business Unit** — `id`, `code` (required, unique, uppercase), `nameEn` (required), `nameKa`, `parentId` (blank = root), `active`. Unlimited depth.
 - **Custom Attribute** — `id` (stable key into `risk.custom`), `labelEn`, `labelKa`, `type` (`text` | `number` | `date` | `select` | `user`), `options` (comma-separated, trimmed, empties dropped), `active`, `showInRegister`. Defaults: number → `0`, everything else → `''`. Deactivating hides the field but **never deletes stored values**.
-- **User** — `id`, `name` (required), `title`, `email` (required, login identifier), `password` (Phase 1 demo only), `status` (Active/Inactive), `roleIds[]` (≥1 required), `businessUnitIds[]` (≥1 required). Phase 2 adds the Google `sub` identifier (§6). No hard delete — deactivate, because users are referenced by ownership, controls, actions, assessments and audit.
+- **User** — `id`, `name` (required), `title`, `email` (required, login identifier), `password` (Phase 1 demo only), `status` (Active/Inactive), `roleIds[]` (≥1 required), `businessUnitIds[]` (≥1 required). No hard delete — deactivate, because users are referenced by ownership, controls, actions, assessments and audit.
 - **Role** — nameEn, nameKa, description, and a permission level per module.
 - **Matrix** — 25 cells `{ impact, likelihood, rating }` plus four rating colours.
 
@@ -319,12 +319,15 @@ Website Administration sits outside this matrix behind a Super Admin guard.
 
 | Role | Sees |
 |---|---|
-| Super Administrator / Administrator / Risk Manager | all risks |
-| Auditor | all risks, read-only |
-| Risk Owner | risks where `riskOwnerId = currentUser.id` |
-| Control Owner | risks with ≥1 control whose `ownerId = currentUser.id` |
-| Action Owner | risks with ≥1 action whose `ownerId = currentUser.id` |
+| Super Administrator / Administrator | all risks, regardless of Business Unit scope |
+| Risk Manager | all risks inside the user's effective Business Unit scope |
+| Auditor | all risks inside the user's effective Business Unit scope, read-only |
+| Risk Owner | risks where `riskOwnerId = currentUser.id` — **regardless of Business Unit scope** |
+| Control Owner | risks with ≥1 control whose `ownerId = currentUser.id` — regardless of scope |
+| Action Owner | risks with ≥1 action whose `ownerId = currentUser.id` — regardless of scope |
 | Custom role | risks inside the user's effective Business Unit scope |
+
+**Decision (2026-12-10) — Business Unit scope vs. the spec's "all risks".** The spec tables (pp. 19, 59) list Risk Manager and Auditor as seeing "all risks"; the as-built v7 code applied Business Unit scope to every role first. We keep the scope for Risk Manager and Auditor: granting the top-level unit gives exactly "all risks" (future units included), while a narrower grant allows a divisional risk manager or a scoped audit. The user editor warns when either role is scoped below the top level. **Ownership is the exception:** an owner always sees and may edit what they own, wherever it sits — otherwise moving a risk or narrowing a scope would silently orphan it.
 
 The Register consumes **only** `visibleRisks(currentUser)`; search, filters and sorting operate on that set. A hidden risk cannot be reached through search or a direct URL.
 
@@ -366,35 +369,11 @@ Email normalized-match → user must be `Active` → plain-text password equalit
 
 **Demo users** (demo-only passwords): `admin@erm.local` (Administrator), `s.pkhikidze@aizzen.com` (Administrator), `d.baghdavadze@aizzen.com` (Administrator), plus a Super Admin account with both front-page management and risk-module access.
 
-### 6.2 Google Sign-In with internal authorization (PRD requirement)
+### 6.2 Google Sign-In — removed
 
-Google authenticates **identity only**. Access, roles and permissions stay under the internal user-management system.
+Google Sign-In was removed from the product on 2026-12-10 at the owner's request (the `server/` auth service, the sign-in button and the `googleSub` user field are gone). Do not reintroduce it without an explicit request.
 
-```
-Sign in with Google
-  → Authorization Code flow with PKCE
-  → server-side ID-token validation
-       signature · issuer · audience · expiry · nonce · state
-  → require email_verified === true
-  → find ACTIVE internal user with the same NORMALIZED email
-  → require internal permission to access the application
-  → first login: link and store Google's stable `sub`
-  → subsequent logins: identity via linked `sub`, still verifying the account is active
-  → roles + permissions loaded ONLY from the internal authorization system
-  → create session: HttpOnly, Secure, SameSite cookie; rotate session ID (anti-fixation)
-```
-
-Hard rules:
-
-- **Never auto-provision.** An administrator must create the user first.
-- **Domain membership grants nothing.** `@aizzen.com` alone is not access; a matching active internal record must exist.
-- **Never derive permissions from Google profile data.**
-- Never expose the Google client secret, access tokens or sensitive config in frontend code — secrets live in environment variables / a secrets manager.
-- **Do not store authentication tokens or sensitive session data in `localStorage`.**
-- Generic access-denied messages that do not reveal whether an email is registered.
-- Login rate limiting; audit-log successful logins, failed attempts, account-linking events and access denials.
-
-The Google button is added to the existing login page without changing the design system, and without removing or degrading existing authentication or Administration functionality.
+The server-side requirements that section described still hold for Phase 2 authentication of any kind: validation on the server, no auto-provisioning, roles only from the internal system, an HttpOnly + Secure + SameSite session cookie rotated after login, no token in `localStorage`, generic denial messages, login rate limiting and audit of logins, failures and denials.
 
 ### 6.3 SAML / SSO roadmap
 

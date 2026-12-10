@@ -163,7 +163,7 @@ Modules: `dashboard`, `register`, `risks`, `controls`, `actions`, `reports`, `au
 
 The **Control Register** and **Control Deficiency Register** (CR-2026) consume the `controls` module permission and the existing OU hierarchy — they add no module and change no role. A control is mapped to exactly one business unit and is visible only inside that unit's effective scope. Both registers sit behind `appConfig.controlRegistersEnabled` (`VITE_FEATURE_CONTROL_REGISTERS=off` hides the navigation *and* unregisters the routes). `AppState.controls` is the organisation-wide register; `Risk.controls` is the per-risk narrative list and is a **different thing** — never merge them. Scale levels (`effectiveness`, `maturity`, `assurance`, `classifications`) follow the matrix rule: the stored `key` is stable, the label and colour are configuration, and every screen reads them through `src/domain/controls`.
 
-Record visibility: Super Admin / Admin / Risk Manager → all; Auditor → all but read-only; Risk Owner → own risks; Control Owner → risks holding a control they own; Action Owner → risks holding an action they own; custom role → effective BU scope.
+Record visibility: Super Admin / Admin → all; Risk Manager → all within their effective BU scope (grant the top-level unit for the whole organisation); Auditor → same, read-only; Risk Owner → own risks; Control Owner → risks holding a control they own; Action Owner → risks holding an action they own — **ownership applies regardless of BU scope**; custom role → effective BU scope. See `ARCHITECTURE.md` §5.3 for the decision.
 
 **Business Unit inheritance:** a direct grant on a parent covers the parent and *all* descendants including future ones; a grant on a child covers that child and its descendants only. **No upward and no sibling inheritance.**
 
@@ -177,11 +177,11 @@ Categories, business units, custom attributes and users are deactivated, never h
 
 ## Security constraints (non-negotiable)
 
-- **Never put a secret in frontend code** — no Google client secret, no AWS credential, no access token, no sensitive configuration. Secrets live in environment variables / a secrets manager, and AWS S3 is reached only through the backend.
+- **Never put a secret in frontend code** — no AWS credential, no access token, no sensitive configuration. Secrets live in environment variables / a secrets manager, and AWS S3 is reached only through the backend.
 - **Never store authentication tokens or sensitive session data in `localStorage`.** Sessions use HttpOnly, Secure, SameSite cookies, with the session ID rotated after login.
-- **Google Sign-In authenticates identity only.** Roles and permissions always come from the internal user-management system. Do **not** auto-provision users; do **not** grant access on email domain; do **not** derive permissions from Google profile data. Require `email_verified === true`, an existing **active** internal user with the same normalized email, and server-side ID-token validation (signature, issuer, audience, expiry, nonce) via Authorization Code + PKCE with `state`/`nonce` replay protection.
+- **No Google Sign-In.** Google Sign-In was removed from the product on 2026-12-10 at the owner's request (the `server/` auth service, the sign-in button and the `googleSub` user field are gone). Do not reintroduce it without an explicit request. Any future external identity provider authenticates identity only — roles and permissions always come from the internal user-management system; never auto-provision users or grant access on email domain.
 - Access-denied messages are **generic** — never reveal whether an email is registered.
-- Audit successful logins, failed attempts, account-linking events and access denials. Apply login rate limiting.
+- Audit successful logins, failed attempts and access denials. Apply login rate limiting.
 - Follow OWASP Top 10, least privilege, secure defaults and input validation. Client-supplied role or scope claims are never trusted; every endpoint recomputes access.
 - **The Phase 1 client-side guard is a workflow simulation, not a security boundary.** Say so; don't describe it as production security. Known Phase 1 gaps: readable/modifiable localStorage, plain-text local passwords, tamperable audit trail, inspectable seed data.
 

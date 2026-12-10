@@ -6,7 +6,7 @@ One directory per feature area, each owning its screens, components and local fo
 
 | Directory | Covers | Milestone |
 |---|---|---|
-| `auth/` | login, session handling, Google Sign-In button | M6, M15 |
+| `auth/` | login, session handling | M6 |
 | `register/` | Risk Register list, search, filters, columns, saved views, export | M7 |
 | `risk-editor/` | six-tab risk editor and the save workflow | M8 |
 | `risk-view/` | Individual Risk View, five tabs | M9 |

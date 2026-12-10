@@ -371,47 +371,6 @@
   cursor: progress;
 }
 
-/* --- Google sign-in (M15) -------------------------------------------------- */
-
-.login-google {
-  width: 100%;
-  height: 48px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  color: var(--text-primary);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-  transition: border-color var(--motion-state) var(--ease);
-}
-
-.login-google:hover {
-  border-color: var(--brand-primary);
-}
-
-.login-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 16px 0;
-  font-size: var(--text-12);
-  color: var(--text-secondary);
-}
-
-:lang(en) .login-divider {
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-eyebrow);
-}
-
-.login-divider::before,
-.login-divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--login-hairline);
-}
-
 /* --- notices -------------------------------------------------------------- */
 
 .login-security-note {

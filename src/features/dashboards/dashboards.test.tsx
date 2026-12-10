@@ -493,6 +493,9 @@ describe('dashboard permissions', () => {
       state.dashboards[0].widgets = [
         { id: 'w1', type: 'metric', titleEn: 'Total', titleKa: '', accentColor: '#1A2151', backgroundColor: '#FFF', span: 3, metric: 'totalRisks' },
       ]
+      // Ownership now grants visibility regardless of BU scope, so hand the
+      // Finance risk to someone else to keep it out of usr_owner's view.
+      state.risks[2].riskOwnerId = 'usr_admin'
     })
 
     // usr_owner owns risk_1 and risk_2 only.

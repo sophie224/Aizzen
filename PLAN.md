@@ -346,32 +346,9 @@ Ordered, independently-testable milestones for refactoring `app.html` (single 2.
 
 ## Phase E — Security hardening (M15–M16)
 
-### M15 · Google Sign-In with internal authorization
+### M15 · Google Sign-In — removed
 
-**Prerequisite:** a server-side endpoint exists (may be the minimal API introduced with M17, or a thin auth service ahead of it) — the PRD forbids doing this purely in the browser.
-
-**Work**
-- Inspect the current auth architecture, user schema, permission model, API layer and session logic; identify compatibility and security risks; present a short implementation plan before coding (PRD implementation process).
-- Extend the user record with account status, assigned role, assigned permissions and the Google `sub` after linking.
-- Authorization Code flow with PKCE; server-side ID-token validation of signature, issuer, audience, expiry and nonce; `state` + `nonce` + PKCE against CSRF and replay.
-- Server session: HttpOnly, Secure, SameSite cookie; session ID rotated after login.
-- Add the Sign in with Google button to the existing login page without changing the design system.
-
-**Acceptance criteria**
-- [ ] An active, pre-provisioned user with a verified Google email signs in successfully.
-- [ ] That user receives **exactly** the internally configured role and permissions — nothing derived from the Google profile.
-- [ ] An unknown Google account is denied.
-- [ ] A disabled internal user is denied.
-- [ ] An unverified Google email (`email_verified !== true`) is denied.
-- [ ] Invalid, expired, replayed and incorrectly-issued tokens are all rejected.
-- [ ] **No user is auto-created** by Google authentication.
-- [ ] An `@aizzen.com` address with no internal record is denied.
-- [ ] Changing or removing an internal user's permissions takes effect without touching their Google account.
-- [ ] Disabling or deleting an internal user immediately prevents further access.
-- [ ] Access-denied messages are generic and do not reveal whether an email is registered.
-- [ ] No client secret, access token or sensitive config appears in frontend code; **no auth token is written to `localStorage`.**
-- [ ] Login rate limiting is active; successful logins, failures, linking events and denials are all audited.
-- [ ] Existing authentication, Administration, Risk Register and Site Administration functionality is regression-free.
+Google Sign-In was removed from the product on 2026-12-10 at the owner's request (the `server/` auth service, the sign-in button and the `googleSub` user field are gone). Do not reintroduce it without an explicit request. Server-side session hardening moves to M17 together with the API.
 
 ---
 

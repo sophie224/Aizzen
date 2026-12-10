@@ -87,7 +87,7 @@ export interface User {
   email: string
   /**
    * Phase 1 demo credential only, stored in plain text. Phase 2 replaces this
-   * with SSO / Google identity linking — see `googleSub` (ARCHITECTURE.md §6).
+   * with server-side authentication (ARCHITECTURE.md §6).
    */
   password: string
   status: EntityStatus
@@ -95,11 +95,6 @@ export interface User {
   roleIds: string[]
   /** At least one DIRECT scope required; descendants are inherited, not stored. */
   businessUnitIds: string[]
-  /**
-   * Google's stable subject identifier, stored after an administrator-created
-   * account is linked on first successful Google sign-in (ARCHITECTURE.md §6.2).
-   */
-  googleSub?: string
 }
 
 /** One of the 25 configured matrix cells. */

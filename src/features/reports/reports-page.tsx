@@ -14,6 +14,7 @@ import {
   DashboardSectionView,
   OpenTextSectionView,
 } from './report-sections.tsx'
+import { localIsoDate } from '../../domain/dates/index.ts'
 import './reports.css'
 
 /*
@@ -81,7 +82,7 @@ export function ReportsPage() {
     index,
     auditEvents: state.auditEvents,
     dashboards: state.dashboards,
-    today: new Date().toISOString().slice(0, 10),
+    today: localIsoDate(new Date()),
     language,
   }
 

@@ -68,32 +68,9 @@ These are **correctness** guarantees for the workflow model. They are not enforc
 
 ---
 
-## 3a. What the auth service now provides (M15)
+## 3a. Google Sign-In (removed)
 
-`server/` runs a Fastify auth service that closes several of the gaps above **for the Google sign-in path only**. Credential sign-in remains as described in §2.
-
-| Control | Status |
-|---|---|
-| Authorization Code flow with PKCE (S256) | Implemented |
-| Server-side ID-token validation: signature, issuer, audience, expiry, nonce | Implemented |
-| `state` (CSRF), single-use callback, nonce (replay) | Implemented |
-| `email_verified` required | Implemented |
-| Active pre-provisioned internal user required; **no auto-provisioning** | Implemented |
-| Domain membership grants nothing | Implemented |
-| Roles never derived from Google profile data | Implemented |
-| HttpOnly + Secure + SameSite session cookie | Implemented |
-| Session ID rotated after login (anti-fixation) | Implemented |
-| Login rate limiting | Implemented |
-| Generic denial message; specific reason only in the audit log | Implemented |
-| Client secret server-side only, from environment | Implemented |
-| No authentication token in browser storage | Implemented |
-
-**Two Phase 1 limits remain in this path:**
-
-1. **The user directory is a snapshot.** The service reads a JSON export of AppState (`USER_DIRECTORY_PATH`) because the authoritative directory still lives in the browser. Deactivating a user in the app does not reach the service until the snapshot is re-exported. M17/M18 removes the duplication.
-2. **Account linking is not persisted.** First sign-in audits `auth.google.linked` but cannot write `googleSub` back to a read-only snapshot, so the `sub`-mismatch check only engages once a linked value exists in the exported state.
-
-Everything in §2 still applies to credential sign-in, and the client-side guards remain client-side.
+Google Sign-In was removed from the product on 2026-12-10 at the owner's request (the `server/` auth service, the sign-in button and the `googleSub` user field are gone). Do not reintroduce it without an explicit request. Every sign-in now goes through the Phase 1 credential path described in §2.
 
 ## 4. What Phase 2 must add
 
@@ -101,13 +78,13 @@ From `ARCHITECTURE.md` §6.2, §11 and §12. None of this can be delivered clien
 
 | Area | Requirement |
 |---|---|
-| Identity | Google Sign-In via Authorization Code + PKCE, with **server-side** ID-token validation of signature, issuer, audience, expiry and nonce |
+| Identity | Server-side authentication with hashed credentials or a standards-based IdP (SAML/OIDC); all validation on the server |
 | Provisioning | No auto-provisioning. A matching **active** internal user must already exist; domain membership grants nothing |
-| Authorisation | Roles and permissions always from the internal system, never derived from Google profile data |
+| Authorisation | Roles and permissions always from the internal system, never derived from identity-provider profile data |
 | Session | `HttpOnly`, `Secure`, `SameSite` cookie; session ID rotated after login to prevent fixation |
 | Secrets | Client secret and AWS credentials in environment variables or a secrets manager — never in frontend code |
 | Storage | **No authentication token in `localStorage`, ever** |
-| Abuse | Login rate limiting; CSRF, replay and fixation protection via `state`, `nonce` and PKCE |
+| Abuse | Login rate limiting; CSRF, replay and session-fixation protection |
 | Audit | Server-side, tamper-evident, written in the same transaction as its mutation |
 | Enforcement | Every endpoint recomputes access; client-supplied role or scope claims are never trusted |
 | Transport | HTTPS only, CSP and security headers, dependency scanning |

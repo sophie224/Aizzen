@@ -14,6 +14,21 @@ export function toIsoDate(value: Date): IsoDate {
 }
 
 /**
+ * The calendar date of `value` on the user's own clock, as `YYYY-MM-DD`.
+ *
+ * Use this for "today". `toIsoDate` reads the UTC date, which in Georgia
+ * (UTC+4) is still yesterday between 00:00 and 04:00 — overdue flags and
+ * history dates would then lag a day. The caller passes the Date, so nothing
+ * here reads the clock.
+ */
+export function localIsoDate(value: Date): IsoDate {
+  const year = String(value.getFullYear()).padStart(4, '0')
+  const month = String(value.getMonth() + 1).padStart(2, '0')
+  const day = String(value.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+/**
  * Adds calendar months to an ISO date.
  *
  * Anchored at midday to avoid the timezone rollover that makes naive date

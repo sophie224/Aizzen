@@ -7,7 +7,7 @@ The PRD requires three interchangeable storage configurations — localStorage, 
 **Rules**
 
 - Switching adapters must touch **only** this directory and `src/data`. If a change here forces a change in `src/features` or `src/app`, the abstraction has leaked.
-- **No secrets.** No Google client secret, no AWS credential, no access token, no API key. Anything in this directory ships to the browser in the bundle. Secrets live in server-side environment variables or a secrets manager (`ARCHITECTURE.md` §6.2, §11).
-- Only non-sensitive, publishable values belong here: the active adapter name, API base URL, feature flags, the Google OAuth **client ID** (public by design — the *secret* never leaves the server).
+- **No secrets.** No AWS credential, no access token, no API key. Anything in this directory ships to the browser in the bundle. Secrets live in server-side environment variables or a secrets manager (`ARCHITECTURE.md` §6.2, §11).
+- Only non-sensitive, publishable values belong here: the active adapter name, API base URL, feature flags.
 
 **Planned contents:** adapter selection, environment schema and parsing, feature flags.
