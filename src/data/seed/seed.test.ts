@@ -39,7 +39,7 @@ const EXPECTED_PERMISSIONS: Record<string, Record<ModuleName, PermissionLevel>> 
 describe('seed state', () => {
   it('is at the current schema version', () => {
     expect(createSeedState().schemaVersion).toBe(SCHEMA_VERSION)
-    expect(SCHEMA_VERSION).toBe(8)
+    expect(SCHEMA_VERSION).toBe(13)
   })
 
   it('passes canonical validation', () => {
@@ -176,7 +176,8 @@ describe('seed rating matrix', () => {
 
     expect(matrix.impactLabels[1].en).toBe('Minor')
     expect(matrix.impactLabels[5].en).toBe('Critical')
-    expect(matrix.likelihoodLabels[3].probability).toBe('36%-65%')
+    expect(matrix.likelihoodLabels[3].percentFrom).toBe(36)
+    expect(matrix.likelihoodLabels[3].percentTo).toBe(65)
     expect(matrix.likelihoodLabels[5].en).toBe('Almost Certain')
   })
 })
@@ -221,7 +222,7 @@ describe('seed users', () => {
     const emails = createSeedState().users.map((user) => user.email)
 
     expect(emails).toContain('admin@erm.local')
-    expect(emails).toContain('s.phikidze@aizzen.com')
+    expect(emails).toContain('s.pkhikidze@aizzen.com')
     expect(emails).toContain('d.baghdavadze@aizzen.com')
   })
 
@@ -237,12 +238,6 @@ describe('seed users', () => {
       expect(user.roleIds.length).toBeGreaterThan(0)
       expect(user.businessUnitIds.length).toBeGreaterThan(0)
     }
-  })
-
-  it('has no user pre-linked to a Google account', () => {
-    // Linking happens on first verified sign-in, never in seed data
-    // (ARCHITECTURE.md §6.2).
-    expect(createSeedState().users.every((user) => user.googleSub === undefined)).toBe(true)
   })
 })
 

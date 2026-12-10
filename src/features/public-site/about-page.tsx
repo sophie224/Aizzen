@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAppData } from '../../data/app-data-context.ts'
 import { canAccess } from '../../domain/permissions/index.ts'
 import { pickLanguage, useTranslation } from '../../i18n/index.ts'
@@ -47,7 +47,7 @@ export function PublicAboutPage() {
         <a className="skip-link" href="#public-main">
           {t('nav.skipToContent')}
         </a>
-        <PublicHeader active="about" />
+        <PublicHeader />
         <main id="public-main">
           <p className="aizen-public-loading">{t('state.loading')}</p>
         </main>
@@ -59,7 +59,7 @@ export function PublicAboutPage() {
   const text = (en: string, ka: string) => pickLanguage(en, ka, language)
   const canOpenPlatform = user !== null && canAccess(context, 'dashboard', 'read')
   const openPlatform = () => {
-    navigate(canOpenPlatform ? '/app/dashboard' : '/login')
+    navigate(canOpenPlatform ? '/dashboard' : '/login')
   }
 
   const team = [...content.team].sort((a, b) => a.order - b.order)
@@ -99,7 +99,7 @@ export function PublicAboutPage() {
         {t('nav.skipToContent')}
       </a>
 
-      <PublicHeader active="about" />
+      <PublicHeader />
 
       <main id="public-main">
         <section className="aizen-about-hero">
@@ -188,6 +188,9 @@ export function PublicAboutPage() {
             >
               {t('public.openRiskManagement')}
             </button>
+            <Link to="/request-demo" className="aizen-btn aizen-btn--secondary aizen-btn--lg">
+              {t('public.requestDemo')}
+            </Link>
             <button
               type="button"
               className="aizen-btn aizen-btn--secondary aizen-btn--lg"

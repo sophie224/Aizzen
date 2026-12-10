@@ -1,70 +1,66 @@
+@import './styles/tokens.css';
+
 /*
- * Aizzen design tokens and base styles (ARCHITECTURE.md §9).
+ * Base layer and shared primitives (CR-005 §3.5, §3.6).
  *
- * Brand palette: primary navy #1A2151, surface dark navy #0D1128, accent white.
+ * Every value here comes from src/styles/tokens.css — no literal hex, pixel
+ * radius or millisecond duration below this line.
  *
- * RATING COLOURS ARE DELIBERATELY ABSENT. Low / Medium / High / Significant are
- * read from the configured rating matrix at runtime so an administrator's
- * change propagates everywhere at once. Hard-coding them here would fork that
- * configuration — see src/domain/risk-engine.
+ * The `--color-*` / `--space-N` names are LEGACY ALIASES kept so the feature
+ * stylesheets written before the token layer keep resolving to the same
+ * values. New CSS should reference the token names directly.
  */
 
 :root {
-  /* Brand */
-  --color-primary: #1a2151;
-  --color-primary-hover: #232c6b;
-  --color-surface-deep: #0d1128;
-  --color-accent: #ffffff;
+  /* legacy aliases → tokens */
+  --color-primary: var(--brand-primary);
+  --color-primary-hover: var(--brand-primary-hover);
+  --color-surface-deep: var(--brand-ink);
+  --color-accent: var(--text-on-dark);
 
-  /* Neutrals, biased slightly toward the brand navy so greys read as chosen */
-  --color-page: #f6f7fb;
-  --color-card: #ffffff;
-  --color-border: #dcdfea;
-  --color-border-strong: #b9bfd4;
-  --color-text: #1c2033;
-  --color-text-muted: #5b6180;
-  --color-text-inverse: #ffffff;
-  --color-text-on-primary: #eef0f8;
+  --color-page: var(--surface-page);
+  --color-card: var(--surface);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text-primary);
+  --color-text-muted: var(--text-secondary);
+  --color-text-subtle: var(--text-muted);
+  --color-text-inverse: var(--text-on-dark);
+  --color-text-on-primary: var(--text-on-dark);
 
-  /* Feedback — semantic, and distinct from risk-rating colours */
-  --color-danger: #b3261e;
-  --color-danger-surface: #fdecea;
-  --color-warning-surface: #fff6e0;
+  --color-rail: var(--brand-ink);
+  --color-rail-hover: var(--brand-ink-hover);
+  --color-rail-active: var(--brand-primary);
+  --color-topbar: var(--surface);
+  --color-hover: var(--surface-sunken);
 
-  /* Spacing scale */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2rem;
-  --space-7: 3rem;
+  --color-danger: var(--danger);
+  --color-danger-surface: var(--danger-soft);
+  --color-warning-surface: var(--warning-soft);
 
-  /* Type */
-  --font-sans: 'Segoe UI', system-ui, -apple-system, 'Noto Sans Georgian', 'BPG Nino Mtavruli',
-    sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-base: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
+  /*
+   * No spacing aliases: every stylesheet names the 4px token scale directly.
+   * An alias here is not merely redundant — `--space-4` is a REAL token, so
+   * redefining it silently rewrites 4px gaps to 16px across the whole app.
+   */
 
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --text-xs: var(--text-12);
+  --text-sm: var(--text-13);
+  --text-base: var(--text-14);
+  --text-lg: var(--text-16);
+  --text-xl: var(--text-22);
+  --text-2xl: var(--text-28);
 
-  --shadow-card: 0 1px 2px rgba(13, 17, 40, 0.06), 0 4px 12px rgba(13, 17, 40, 0.05);
-  --shadow-raised: 0 8px 24px rgba(13, 17, 40, 0.14);
+  --radius-sm: var(--radius-cell);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-card);
+  --radius-xl: var(--radius-modal);
 
-  --header-height: 4rem;
-  --sidebar-width: 15rem;
+  --shadow-raised: var(--shadow-modal);
+  --shadow-popover: var(--shadow-dropdown);
 
-  --transition-fast: 120ms;
-  --transition-page: 220ms;
-
-  color-scheme: light;
+  --transition-fast: var(--motion-state);
+  --transition-page: var(--motion-modal);
 }
 
 *,
@@ -74,18 +70,35 @@
 }
 
 html,
-body,
+body {
+  block-size: 100%;
+}
+
+/*
+ * `min-` not a fixed height: the public site is a normal scrolling document
+ * and must be free to grow past the viewport. The application shell pins
+ * itself instead — see .shell.
+ */
 #root {
-  height: 100%;
+  min-block-size: 100%;
+}
+
+/*
+ * The root element carries the page colour as well as the body. Anything the
+ * body does not cover — overscroll, or a rounding gap under a pinned shell —
+ * would otherwise show as bare white.
+ */
+html {
+  background: var(--surface-page);
 }
 
 body {
   margin: 0;
   font-family: var(--font-sans);
-  font-size: var(--text-base);
+  font-size: var(--text-body);
   line-height: 1.5;
-  color: var(--color-text);
-  background: var(--color-page);
+  color: var(--text-primary);
+  background: var(--surface-page);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -94,29 +107,30 @@ h1,
 h2,
 h3,
 h4 {
-  margin: 0 0 var(--space-3);
+  margin: 0 0 var(--space-12);
   line-height: 1.25;
   text-wrap: balance;
-  color: var(--color-primary);
+  color: var(--text-primary);
+  letter-spacing: var(--tracking-tight);
 }
 
 h1 {
-  font-size: var(--text-2xl);
+  font-size: var(--text-page-title);
 }
 h2 {
-  font-size: var(--text-xl);
+  font-size: var(--text-section-title);
 }
 h3 {
-  font-size: var(--text-lg);
+  font-size: var(--text-card-title);
 }
 
 p {
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-16);
   max-width: 68ch;
 }
 
 a {
-  color: var(--color-primary);
+  color: var(--brand-primary);
 }
 
 button {
@@ -124,31 +138,51 @@ button {
 }
 
 /*
- * Accessibility baseline (ARCHITECTURE.md §9).
+ * Every score, count, date and identifier lines up column to column (§3.2).
+ */
+input[type='number'],
+input[type='date'],
+time,
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Risk codes are data, not prose — one of the system's two liberties (§3.2). */
+.code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/*
+ * Accessibility baseline (ARCHITECTURE.md §9, CR-005 §3.5).
  * Keyboard focus must always be visible; colour alone never carries meaning.
  */
 :focus-visible {
-  outline: 3px solid var(--color-primary);
+  outline: 2px solid var(--brand-primary-ring);
   outline-offset: 2px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-cell);
 }
 
 /* Visible only when focused — the first tab stop on every page. */
 .skip-link {
   position: absolute;
-  left: var(--space-4);
-  top: -4rem;
-  z-index: 100;
-  padding: var(--space-2) var(--space-4);
-  background: var(--color-accent);
-  color: var(--color-primary);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-raised);
-  transition: top var(--transition-fast) ease;
+  inset-inline-start: var(--space-16);
+  inset-block-start: var(--space-16);
+  z-index: var(--layer-skip-link);
+  /* Parked off-screen by transform, not by `top` — §12.2 forbids animating
+     layout properties, and transform is composited. */
+  transform: translateY(-200%);
+  padding: var(--space-8) var(--space-16);
+  background: var(--surface);
+  color: var(--brand-primary);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-dropdown);
+  transition: transform var(--motion-state) var(--ease);
 }
 
 .skip-link:focus-visible {
-  top: var(--space-4);
+  transform: none;
 }
 
 .visually-hidden {
@@ -166,8 +200,428 @@ button {
 /* Wide content scrolls inside its own container, never the page body. */
 .scroll-x {
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
+.scroll-x::-webkit-scrollbar {
+  height: 10px;
+}
+
+.scroll-x::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: var(--radius-pill);
+}
+
+/*
+ * --- buttons (§3.5) ----------------------------------------------------------
+ *
+ * Nothing moves on hover: only colour, border and shadow respond.
+ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-height: var(--hit-target);
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: var(--text-dense);
+  font-weight: var(--weight-semibold);
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-state) var(--ease),
+    border-color var(--motion-state) var(--ease),
+    color var(--motion-state) var(--ease);
+}
+
+/* Secondary: border strengthens, background sinks. */
+.btn:hover {
+  background: var(--surface-sunken);
+  border-color: var(--border-strong);
+}
+
+.btn:active,
+.btn[aria-pressed='true'] {
+  background: var(--brand-primary-soft);
+}
+
+.btn--primary {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+  color: var(--text-on-dark);
+}
+
+.btn--primary:hover {
+  background: var(--brand-primary-hover);
+  border-color: var(--brand-primary-hover);
+}
+
+.btn--primary:active {
+  background: var(--brand-primary-active);
+  border-color: var(--brand-primary-active);
+}
+
+.btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.btn--ghost:hover {
+  background: var(--surface-sunken);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+
+.btn--danger:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* Icon button: circular sunken background on hover (§3.5). */
+.btn--icon {
+  min-width: var(--hit-target);
+  padding: var(--space-16);
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.btn--icon:hover {
+  background: var(--surface-sunken);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+
+.btn--icon[aria-pressed='true'] {
+  background: var(--brand-primary-soft);
+}
+
+/* Disabled: 40% opacity, no hover, no pointer (§3.5). */
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn:disabled:hover {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.btn--primary:disabled:hover {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+}
+
+/*
+ * --- form controls (§3.5, §3.6) ----------------------------------------------
+ *
+ * Native selects and date inputs are given the same shell as text inputs so a
+ * form never mixes a custom control with a raw browser one.
+ */
+
+.field-control,
+.editor-panel input,
+.editor-panel select,
+.editor-panel textarea,
+.dash-filters select,
+.dash-filters input,
+.register-filters select,
+.admin-form input,
+.admin-form select,
+.admin-form textarea,
+.admin-criteria input,
+.admin-criteria textarea,
+.admin-levels__row input:not([type='color']),
+.admin-matrix__scale input,
+.matrix-editor select,
+.saved-views__save input,
+.register-toolbar__search input,
+.bilingual__control {
+  font: inherit;
+  font-size: var(--text-dense);
+  min-height: var(--hit-target);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-primary);
+  transition:
+    border-color var(--motion-state) var(--ease);
+}
+
+.field-control:hover,
+.editor-panel input:hover,
+.editor-panel select:hover,
+.editor-panel textarea:hover,
+.dash-filters select:hover,
+.dash-filters input:hover,
+.register-filters select:hover,
+.admin-criteria input:hover,
+.admin-criteria textarea:hover,
+.matrix-editor select:hover,
+.bilingual__control:hover {
+  border-color: var(--border-strong);
+}
+
+.field-control:focus-visible,
+.editor-panel input:focus-visible,
+.editor-panel select:focus-visible,
+.editor-panel textarea:focus-visible,
+.dash-filters select:focus-visible,
+.dash-filters input:focus-visible,
+.register-filters select:focus-visible,
+.admin-criteria input:focus-visible,
+.admin-criteria textarea:focus-visible,
+.matrix-editor select:focus-visible,
+.bilingual__control:focus-visible {
+  border-color: var(--brand-primary);
+  outline-offset: 1px;
+}
+
+/* A styled chevron, so a closed select reads as one of our controls. */
+select.field-control,
+.editor-panel select,
+.dash-filters select,
+.register-filters select,
+.admin-form select,
+.matrix-editor select {
+  appearance: none;
+  padding-inline-end: var(--space-24);
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right var(--space-12) center,
+    right var(--space-8) center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+[aria-invalid='true'] {
+  border-color: var(--danger) !important;
+}
+
+/* Field label and helper text: one style everywhere (§3.6). */
+.field__label {
+  font-size: var(--text-12);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+}
+
+.field__help {
+  font-size: var(--text-12);
+  color: var(--text-muted);
+}
+
+.field__error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  font-size: var(--text-12);
+  color: var(--danger);
+}
+
+/* --- badges and pills (§3.6) ------------------------------------------------ */
+
+/*
+ * One component, two variants. `soft` carries status and workflow in a tinted
+ * background with dark text; `solid` is reserved for score badges, which take
+ * their fill from the configured matrix.
+ */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: 1.25rem;
+  padding: 0 var(--space-8);
+  /* Transparent by default, so every variant is the same size. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-12);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+/*
+ * The neutral fill matches the sunken surface, which is also the zebra stripe
+ * of an even table row — an outline keeps it reading as a badge on both.
+ */
+.pill--neutral {
+  border-color: var(--border);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+}
+
+.pill--info {
+  background: var(--info-soft);
+  color: var(--brand-primary);
+}
+
+.pill--warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.pill--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.pill--success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+/*
+ * Configured-colour variant (Design Uplift v2 §6.2).
+ *
+ * For a level whose colour an administrator chooses at runtime — control
+ * effectiveness, maturity, assurance, finding classification. Text sits on a
+ * heavy tint and uses the standard text token, so it clears 4.5:1 whatever hue
+ * is configured; the configured colour itself appears only as the leading bar,
+ * which is a non-text indicator and needs 3:1. Both values are computed by
+ * `levelBadgeColors` and passed in, never mixed here, so the same numbers can
+ * be asserted in a test (§6.3).
+ */
+.pill--level {
+  gap: var(--space-8);
+  padding-inline: var(--space-8);
+  background: var(--pill-level-surface, var(--surface-sunken));
+  /*
+   * A hairline of the indicator, not a heavy bar: at pill radius a thick
+   * `border-inline-start` renders as a clipped crescent. The border keeps the
+   * badge defined against both the page and the row-hover tint, which the
+   * fill alone cannot do for a pale configured colour (§8.1).
+   */
+  border-color: color-mix(in oklab, var(--pill-level-indicator, var(--border)) 40%, transparent);
+  color: var(--text-primary);
+}
+
+/*
+ * The configured colour itself, as a dot — the non-text indicator from §6.2.
+ * `levelBadgeColors()` has already darkened it far enough to clear 3:1 against
+ * the badge surface and the page, so the dot is legible for any configured
+ * hue.
+ */
+.pill--level::before {
+  content: '';
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--pill-level-indicator, var(--border));
+}
+
+/*
+ * Enhanced tier (§3.2): `rlh` ties the dot to the line it sits on, so it stays
+ * proportional if the type scale changes. The `rem` above is the baseline —
+ * identical at the current scale, so nothing is lost where `rlh` is missing.
+ */
+@supports (block-size: 1rlh) {
+  .pill--level::before {
+    inline-size: 0.5rlh;
+    block-size: 0.5rlh;
+  }
+}
+
+/* Initials avatar. Decorative — the name is always rendered beside it. */
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-pill);
+  background: var(--brand-primary);
+  color: var(--text-on-dark);
+  font-size: var(--text-11);
+  font-weight: var(--weight-semibold);
+}
+
+.avatar--rail {
+  background: var(--brand-primary);
+}
+
+/* --- empty state (§3.6) ----------------------------------------------------- */
+
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-8);
+  padding: var(--space-32) var(--space-16);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.empty-state__icon {
+  display: grid;
+  place-items: center;
+  width: var(--space-40);
+  height: var(--space-40);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+}
+
+.empty-state__title {
+  margin: 0;
+  font-size: var(--text-16);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.empty-state p {
+  margin: 0;
+  max-width: 42ch;
+  font-size: var(--text-dense);
+}
+
+.empty-state--inline {
+  padding: var(--space-16);
+}
+
+/* --- skeleton (§3.5) -------------------------------------------------------- */
+
+.skeleton {
+  border-radius: var(--radius-card);
+  background: linear-gradient(
+    90deg,
+    var(--surface-sunken),
+    var(--brand-primary-soft),
+    var(--surface-sunken)
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer var(--motion-skeleton) var(--ease) infinite;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/*
+ * prefers-reduced-motion is a requirement (§3.4). The duration tokens are
+ * already zeroed; this also stops keyframe animations.
+ */
+/*
+ * The reduced-motion reset is prescribed verbatim by Uplift §7.1. The 0.01ms
+ * values are the standard idiom — they keep transitionend/animationend firing
+ * where handlers depend on it, which `0s` would not.
+ */
+/* stylelint-disable declaration-property-value-disallowed-list */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -177,4 +631,78 @@ button {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+/* stylelint-enable declaration-property-value-disallowed-list */
+
+/* --- bilingual field group -------------------------------------------------
+ *
+ * One row per label pair: shared caption, EN / KA switch, one control. Used
+ * across Administration wherever a master-data label carries both languages.
+ */
+
+.bilingual {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.bilingual__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-height: 1.5rem;
+}
+
+.bilingual__caption {
+  font-size: var(--text-12);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bilingual__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-sunken);
+}
+
+.bilingual__seg {
+  padding: 1px var(--space-8);
+  border: 0;
+  border-radius: var(--radius-cell);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-11);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--motion-state) var(--ease), color var(--motion-state) var(--ease);
+}
+
+:lang(en) .bilingual__seg {
+  letter-spacing: 0.04em;
+}
+
+.bilingual__seg:hover {
+  color: var(--text-primary);
+}
+
+.bilingual__seg[aria-pressed='true'] {
+  background: var(--brand-primary);
+  color: var(--text-on-dark);
+}
+
+/* Sizing only — the shell comes from the shared form-control rule above. */
+.bilingual__control {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+}
+
+.bilingual__control[aria-invalid='true'] {
+  border-color: var(--danger);
 }

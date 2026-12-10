@@ -6,6 +6,7 @@ import {
   businessUnitCounts,
   categoryUsageCount,
   formatAttributeOptions,
+  hasPartialOversightScope,
   parseAttributeOptions,
   splitScope,
   validateBusinessUnit,
@@ -42,6 +43,7 @@ function risk(overrides: Partial<Risk> = {}): Risk {
     categoryId: 'cat_1', businessUnitId: 'bu_technology', riskOwnerId: 'usr_1',
     originDate: '2026-01-01', reviewDate: '2027-01-01', targetDate: '2026-07-01',
     status: 'In Progress', responseType: 'Mitigate', outlook: 'Stable',
+    description: '',
     cause: 'c', event: 'e', consequence: 'q', statusNarrative: '',
     inherent: { impact: 3, likelihood: 3 }, residual: { impact: 2, likelihood: 2 }, target: { impact: 1, likelihood: 1 },
     controls: [], actions: [],
@@ -277,5 +279,28 @@ describe('attributeUsageCount', () => {
     ]
     // Zero is a real value for a number attribute, so it counts.
     expect(attributeUsageCount(risks, 'attr_1')).toBe(2)
+  })
+})
+
+describe('hasPartialOversightScope', () => {
+  it('is false for a Risk Manager or Auditor granted the top-level unit', () => {
+    for (const roleId of ['role_risk_manager', 'role_auditor']) {
+      expect(hasPartialOversightScope(user({ roleIds: [roleId], businessUnitIds: ['bu_enterprise'] }), UNITS), roleId).toBe(false)
+    }
+  })
+
+  it('is true for a Risk Manager or Auditor scoped below the top level', () => {
+    for (const roleId of ['role_risk_manager', 'role_auditor']) {
+      expect(hasPartialOversightScope(user({ roleIds: [roleId], businessUnitIds: ['bu_technology'] }), UNITS), roleId).toBe(true)
+    }
+  })
+
+  it('is false for administrators, who are unrestricted by scope', () => {
+    const admin = user({ roleIds: ['role_admin', 'role_auditor'], businessUnitIds: ['bu_technology'] })
+    expect(hasPartialOversightScope(admin, UNITS)).toBe(false)
+  })
+
+  it('is false for roles other than Risk Manager and Auditor', () => {
+    expect(hasPartialOversightScope(user({ roleIds: ['role_risk_owner'], businessUnitIds: ['bu_technology'] }), UNITS)).toBe(false)
   })
 })

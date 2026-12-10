@@ -1,5 +1,6 @@
 import type {
   AttributeType,
+  DemoRequestStatus,
   EntityStatus,
   Language,
   PermissionSet,
@@ -86,7 +87,7 @@ export interface User {
   email: string
   /**
    * Phase 1 demo credential only, stored in plain text. Phase 2 replaces this
-   * with SSO / Google identity linking — see `googleSub` (ARCHITECTURE.md §6).
+   * with server-side authentication (ARCHITECTURE.md §6).
    */
   password: string
   status: EntityStatus
@@ -94,11 +95,6 @@ export interface User {
   roleIds: string[]
   /** At least one DIRECT scope required; descendants are inherited, not stored. */
   businessUnitIds: string[]
-  /**
-   * Google's stable subject identifier, stored after an administrator-created
-   * account is linked on first successful Google sign-in (ARCHITECTURE.md §6.2).
-   */
-  googleSub?: string
 }
 
 /** One of the 25 configured matrix cells. */
@@ -114,22 +110,72 @@ export interface LocalisedLabel {
   ka: string
 }
 
-export interface LikelihoodLabel extends LocalisedLabel {
-  /** Probability band over the next 12 months, e.g. `36%-65%`. */
-  probability: string
+/** A configurable point on the impact scale (CR-003). */
+export interface ImpactLabel extends LocalisedLabel {
+  /** When this level applies. Optional, shown as guidance and as a tooltip. */
+  descriptionEn: string
+  descriptionKa: string
+}
+
+export interface LikelihoodLabel extends ImpactLabel {
+  /**
+   * Percentage band over the horizon, e.g. 36–65. BOTH ends are null when the
+   * organisation expresses likelihood as text only ("Once in 10 years").
+   */
+  percentFrom: number | null
+  percentTo: number | null
+  /** Free text shown instead of, or after, the percentage band. */
+  textEn: string
+  textKa: string
 }
 
 /**
- * The 5×5 rating matrix. Rating is resolved by EXACT CELL, never by score
- * band, so the same score may carry different ratings in different cells
- * (ARCHITECTURE.md §7).
+ * One rating level.
+ *
+ * `key` is the STABLE identifier — it is what cells, filters, saved views and
+ * exports are keyed by, so renaming a level never invalidates stored data
+ * (CR-003). Colour lives in `RatingMatrix.colors`, keyed by the same key, so
+ * there is exactly one place a colour is stored.
+ */
+export interface RatingLevel {
+  key: RatingLabel
+  nameEn: string
+  nameKa: string
+  /** Display order, lowest severity first. */
+  order: number
+}
+
+/**
+ * The 5×5 rating matrix — the single tenant-wide configuration every matrix,
+ * axis label, rating badge and guidance panel reads from (CR-003).
+ *
+ * Rating is resolved by EXACT CELL, never by score band, so the same score may
+ * carry different ratings in different cells (ARCHITECTURE.md §7). Score stays
+ * Impact × Likelihood and no label change can affect it.
  */
 export interface RatingMatrix {
+  /**
+   * Bumped on every saved configuration. Assessment snapshots record the
+   * version they were taken against, so history stays readable after a change.
+   */
+  version: number
+  /** The word used for the scale itself, default "Rating". */
+  scaleNameEn: string
+  scaleNameKa: string
   /** All 25 cells. Migration repairs the set if any are missing. */
   cells: MatrixCell[]
+  /** Display names for the four levels, keyed by their stable key. */
+  levels: RatingLevel[]
   colors: Record<RatingLabel, string>
-  impactLabels: Record<ScaleValue, LocalisedLabel>
+  impactLabels: Record<ScaleValue, ImpactLabel>
   likelihoodLabels: Record<ScaleValue, LikelihoodLabel>
+}
+
+/** An archived configuration, kept so historical assessments stay readable. */
+export interface MatrixVersion {
+  version: number
+  savedAt: string
+  matrix: RatingMatrix
 }
 
 /** Client company logo shown top-right; base64 data URL in Phase 1. */
@@ -256,7 +302,28 @@ export interface SiteContent {
   /** Base64 data URL for an uploaded demo clip. */
   videoData: string
 
+  /** Copy for the public "Request a demo" page. */
+  requestDemoEyebrow: string
+  requestDemoEyebrowKa: string
+  requestDemoTitle: string
+  requestDemoTitleKa: string
+  requestDemoDescription: string
+  requestDemoDescriptionKa: string
+  requestDemoHighlights: string[]
+  requestDemoHighlightsKa: string[]
+  /**
+   * Consent wording shown beside the opt-in box. Editable because it is a
+   * legal statement, not chrome — it must be changeable without a release.
+   */
+  requestDemoConsent: string
+  requestDemoConsentKa: string
+  /** Acknowledgement shown after a request is accepted. */
+  requestDemoSuccess: string
+  requestDemoSuccessKa: string
+
   contactEmail: string
+  /** Shown on the request-demo page beside the contact email; may be blank. */
+  contactPhone: string
   footerText: string
   footerTextKa: string
 
@@ -264,6 +331,54 @@ export interface SiteContent {
 
   updatedAt: string
   updatedBy: string
+}
+
+/**
+ * A demo request submitted from the public website.
+ *
+ * Marketing intake, deliberately outside the risk domain: it carries no
+ * assessment, takes part in no rating and never grants access. Submitting one
+ * creates NO user account and no permission — an administrator still creates
+ * the account by hand, which is what keeps auto-provisioning off the table
+ * (ARCHITECTURE.md §6.2).
+ *
+ * `solutionIds` references `SiteSolution.id`, never a display label, so
+ * renaming a solution card leaves historical requests readable.
+ *
+ * Phase 1 note: this record holds personal data and, like all Phase 1 state,
+ * lives in the visitor's own browser storage. Nothing here is a substitute for
+ * the server-side intake endpoint Phase 2 introduces.
+ */
+export interface DemoRequest {
+  /** `demo_<timestamp>_<random>`. */
+  id: string
+  /** UTC ISO 8601. */
+  submittedAt: string
+
+  firstName: string
+  lastName: string
+  /** Normalised to lower case; the intake key a follow-up is matched on. */
+  email: string
+  jobTitle: string
+  company: string
+  country: string
+  phone: string
+  /** Ids of the `SiteSolution` cards the visitor asked about. */
+  solutionIds: string[]
+  /** Optional free text from the visitor. */
+  message: string
+  /** Explicit opt-in for storing the submission. Never defaulted to true. */
+  consent: boolean
+  /** Language the form was submitted in, so the reply can match it. */
+  language: Language
+
+  status: DemoRequestStatus
+  /** User id of whoever last changed the status; empty while untouched. */
+  handledBy: string
+  /** UTC ISO 8601 of that change; empty while untouched. */
+  handledAt: string
+  /** Internal follow-up notes, never shown on the public site. */
+  notes: string
 }
 
 /** Session-local, non-authoritative UI preferences. */

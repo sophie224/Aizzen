@@ -1,1 +1,12 @@
 node_modules
+dist
+playwright-report
+test-results
+coverage
+
+# Local environment overrides — never commit real values. Only the value-free
+# template is tracked.
+.env
+.env.*
+!.env.example
+.DS_Store

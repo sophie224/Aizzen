@@ -40,7 +40,7 @@ describe('LocalStorageRepository.getState', () => {
   it('seeds and persists when storage is empty', async () => {
     const state = await repository.getState()
 
-    expect(state.schemaVersion).toBe(8)
+    expect(state.schemaVersion).toBe(13)
     expect(storage.map.has(STORAGE_KEY)).toBe(true)
     expect(validateAppState(state).ok).toBe(true)
   })
@@ -50,16 +50,16 @@ describe('LocalStorageRepository.getState', () => {
     expect([...storage.map.keys()]).toEqual(['erm-risk-management-v3-state'])
   })
 
-  it('migrates a stored legacy v7 payload and rewrites it at v8', async () => {
+  it('migrates a stored legacy v7 payload and rewrites it at the current version', async () => {
     storage.map.set(STORAGE_KEY, JSON.stringify(baseline.state))
 
     const state = await repository.getState()
-    expect(state.schemaVersion).toBe(8)
+    expect(state.schemaVersion).toBe(13)
     expect(state.risks).toHaveLength(8)
 
     // The upgrade is persisted, so it happens once rather than on every load.
     const stored: unknown = JSON.parse(storage.map.get(STORAGE_KEY) ?? '{}')
-    expect((stored as { schemaVersion: number }).schemaVersion).toBe(8)
+    expect((stored as { schemaVersion: number }).schemaVersion).toBe(13)
   })
 
   it('does not rewrite storage when the payload is already current', async () => {
@@ -78,9 +78,48 @@ describe('LocalStorageRepository.getState', () => {
     storage.map.set(STORAGE_KEY, '{ corrupt json')
 
     const state = await repository.getState()
-    expect(state.schemaVersion).toBe(8)
+    expect(state.schemaVersion).toBe(13)
     // The unreadable original is preserved so the user can still recover it.
     expect(storage.map.get(STORAGE_KEY)).toBe('{ corrupt json')
+  })
+
+  it('keeps a backup of unreadable data after the next save overwrites the primary key', async () => {
+    storage.map.set(STORAGE_KEY, '{ corrupt json')
+
+    const state = await repository.getState()
+    await repository.saveState(state)
+
+    expect(storage.map.get(STORAGE_KEY)).not.toBe('{ corrupt json')
+    expect(storage.map.get(`${STORAGE_KEY}-backup`)).toBe('{ corrupt json')
+    expect(state.auditEvents[0]).toMatchObject({ action: 'data.recovered' })
+    expect(state.auditEvents[0].summary).toContain(`${STORAGE_KEY}-backup`)
+  })
+
+  it('backs up a payload that parses but cannot be migrated', async () => {
+    storage.map.set(STORAGE_KEY, '"just a string"')
+
+    await repository.getState()
+    expect(storage.map.get(`${STORAGE_KEY}-backup`)).toBe('"just a string"')
+  })
+
+  it('never overwrites an older, different backup', async () => {
+    storage.map.set(`${STORAGE_KEY}-backup`, 'older payload')
+    storage.map.set(STORAGE_KEY, '{ corrupt json')
+
+    await repository.getState()
+
+    expect(storage.map.get(`${STORAGE_KEY}-backup`)).toBe('older payload')
+    expect(storage.map.get(`${STORAGE_KEY}-backup-2026-01-05T10:00:00.000Z`)).toBe('{ corrupt json')
+  })
+
+  it('does not duplicate the backup on repeated loads', async () => {
+    storage.map.set(STORAGE_KEY, '{ corrupt json')
+
+    await repository.getState()
+    await repository.getState()
+
+    const backups = [...storage.map.keys()].filter((key) => key.startsWith(`${STORAGE_KEY}-backup`))
+    expect(backups).toEqual([`${STORAGE_KEY}-backup`])
   })
 })
 
@@ -89,7 +128,7 @@ describe('LocalStorageRepository.saveState', () => {
     const state = await repository.getState()
     const saved = await repository.saveState({ ...state, schemaVersion: 3 })
 
-    expect(saved.schemaVersion).toBe(8)
+    expect(saved.schemaVersion).toBe(13)
   })
 
   it('raises RepositoryWriteError when storage refuses the write', async () => {
@@ -119,7 +158,7 @@ describe('LocalStorageRepository import/export', () => {
     expect(payload).toMatchObject({
       exportedAt: '2026-01-05T10:00:00.000Z',
       app: 'AIZEN Risk & Compliance',
-      schemaVersion: 8,
+      schemaVersion: 13,
     })
   })
 
@@ -127,7 +166,7 @@ describe('LocalStorageRepository import/export', () => {
     await repository.getState()
 
     const imported = await repository.importJson(JSON.stringify(baseline))
-    expect(imported.schemaVersion).toBe(8)
+    expect(imported.schemaVersion).toBe(13)
     expect(imported.risks).toHaveLength(8)
     expect(imported.risks.map((risk) => risk.ref)).toContain('IT-001')
   })
@@ -177,7 +216,7 @@ describe('AppDataStore mutation pipeline', () => {
     await store.load()
 
     expect(store.getSnapshot().status).toBe('ready')
-    expect(store.getSnapshot().state?.schemaVersion).toBe(8)
+    expect(store.getSnapshot().state?.schemaVersion).toBe(13)
   })
 
   it('applies the mutator to a clone, never to published state', async () => {
@@ -276,6 +315,50 @@ describe('AppDataStore mutation pipeline', () => {
     const callsAfterUnsubscribe = listener.mock.calls.length
     await store.update({ mutate: () => undefined })
     expect(listener.mock.calls.length).toBe(callsAfterUnsubscribe)
+  })
+
+  it('applies concurrent updates one after another without losing either', async () => {
+    const store = makeStore()
+    await store.load()
+
+    // Started together, not awaited in between — both must survive.
+    await Promise.all([
+      store.update({
+        mutate: (draft) => {
+          draft.categories[0].active = false
+        },
+      }),
+      store.update({
+        mutate: (draft) => {
+          draft.categories[1].active = false
+        },
+      }),
+    ])
+
+    const categories = store.getSnapshot().state?.categories ?? []
+    expect(categories[0].active).toBe(false)
+    expect(categories[1].active).toBe(false)
+
+    const stored = JSON.parse(storage.map.get(STORAGE_KEY) ?? '{}') as { categories: { active: boolean }[] }
+    expect(stored.categories[0].active).toBe(false)
+    expect(stored.categories[1].active).toBe(false)
+  })
+
+  it('keeps processing the queue after a failed write', async () => {
+    const store = makeStore()
+    await store.load()
+
+    storage.failWrites = true
+    const failed = store.update({ mutate: () => undefined })
+    await expect(failed).rejects.toBeInstanceOf(RepositoryWriteError)
+
+    storage.failWrites = false
+    await store.update({
+      mutate: (draft) => {
+        draft.categories[0].active = false
+      },
+    })
+    expect(store.getSnapshot().state?.categories[0].active).toBe(false)
   })
 
   it('refuses to mutate before state is loaded', async () => {

@@ -1,7 +1,6 @@
 import { useCallback } from 'react'
 import { useAppData, useAppDataStore } from '../../data/app-data-context.ts'
 import { authenticate, normalizeEmail, type AuthResult, type Credentials } from '../../domain/auth/index.ts'
-import { useAuthService } from './auth-service-context.ts'
 import { useSessionRepository } from './session-repository-context.ts'
 import { useSessionStore } from './session-store.ts'
 
@@ -22,7 +21,6 @@ export function useAuth(): AuthActions {
   const store = useAppDataStore()
   const { state } = useAppData()
   const sessionRepository = useSessionRepository()
-  const authService = useAuthService()
   const setCurrentUser = useSessionStore((session) => session.setCurrentUser)
 
   const signIn = useCallback(
@@ -81,10 +79,9 @@ export function useAuth(): AuthActions {
   const signOut = useCallback(async (): Promise<void> => {
     const userId = useSessionStore.getState().currentUserId
 
-    // Clear both sessions first: the audit write must not be able to strand a
+    // Clear the session first: the audit write must not be able to strand a
     // signed-in session if persistence fails.
     sessionRepository.clear()
-    await authService.signOut()
     setCurrentUser(null)
 
     if (!userId) return
@@ -101,7 +98,7 @@ export function useAuth(): AuthActions {
         },
       })
       .catch(() => undefined)
-  }, [store, sessionRepository, authService, setCurrentUser])
+  }, [store, sessionRepository, setCurrentUser])
 
   return { signIn, signOut }
 }

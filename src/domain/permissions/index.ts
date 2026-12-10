@@ -126,28 +126,45 @@ function holdsNarrowRole(user: User): boolean {
 }
 
 /**
+ * Ownership grants visibility on its own, whatever the user's Business Unit
+ * scope. Someone made accountable for a risk, control or action must always be
+ * able to reach it — otherwise moving the risk to another unit, or narrowing
+ * the owner's scope, would silently orphan the record.
+ */
+function ownsSomethingOn(user: User, risk: Risk): boolean {
+  if (hasRole(user, RISK_OWNER_ROLE_ID) && risk.riskOwnerId === user.id) return true
+  if (hasRole(user, CONTROL_OWNER_ROLE_ID) && ownsAControl(risk, user.id)) return true
+  if (hasRole(user, ACTION_OWNER_ROLE_ID) && ownsAnAction(risk, user.id)) return true
+  return false
+}
+
+/**
  * Gate 4 — whether this risk is visible at all (ARCHITECTURE.md §5.3).
  *
+ *   Administrators            → every risk
+ *   Risk / Control / Action Owner → what they own, regardless of BU scope
+ *   Risk Manager, Auditor     → every risk inside their effective BU scope
+ *                               (grant the top-level unit for the whole
+ *                               organisation, future units included)
+ *   Custom role               → its effective BU scope
+ *
  * The ownership checks accumulate: a user holding both Risk Owner and Control
- * Owner is visible any risk satisfying either. The documented Phase 1
- * limitation is narrower than it first appears — see `holdsNarrowRole`: a
- * built-in narrow role suppresses the Business-Unit-scope fallback that a
- * custom role would otherwise grant.
+ * Owner sees any risk satisfying either. A built-in narrow role still
+ * suppresses the Business-Unit-scope fallback a custom role would otherwise
+ * grant — the documented Phase 1 limitation (ARCHITECTURE.md §5.6).
  */
 export function canSeeRisk(context: AccessContext, risk: Risk): boolean {
   const { user } = context
   if (!user) return false
   if (!canAccess(context, 'risks', 'read')) return false
-  if (!hasBusinessUnitAccess(context, risk.businessUnitId)) return false
 
   if (isAdministrator(user)) return true
+  if (ownsSomethingOn(user, risk)) return true
+
+  if (!hasBusinessUnitAccess(context, risk.businessUnitId)) return false
   if (hasRole(user, RISK_MANAGER_ROLE_ID) || hasRole(user, AUDITOR_ROLE_ID)) return true
 
-  if (hasRole(user, RISK_OWNER_ROLE_ID) && risk.riskOwnerId === user.id) return true
-  if (hasRole(user, CONTROL_OWNER_ROLE_ID) && ownsAControl(risk, user.id)) return true
-  if (hasRole(user, ACTION_OWNER_ROLE_ID) && ownsAnAction(risk, user.id)) return true
-
-  // Custom roles fall back to their Business Unit scope, already checked above.
+  // Custom roles fall back to their Business Unit scope, checked above.
   return !holdsNarrowRole(user)
 }
 
@@ -171,10 +188,12 @@ export function canEditRisk(context: AccessContext, risk: Risk): boolean {
   const { user } = context
   if (!user) return false
   if (!canAccess(context, 'risks', 'edit')) return false
+
+  // The owner keeps edit rights on their own risk whatever their BU scope.
+  if (hasRole(user, RISK_OWNER_ROLE_ID) && risk.riskOwnerId === user.id) return true
   if (!hasBusinessUnitAccess(context, risk.businessUnitId)) return false
 
   if (isAdministrator(user) || hasRole(user, RISK_MANAGER_ROLE_ID)) return true
-  if (hasRole(user, RISK_OWNER_ROLE_ID) && risk.riskOwnerId === user.id) return true
   return !holdsNarrowRole(user)
 }
 
@@ -182,11 +201,13 @@ export function canEditControl(context: AccessContext, risk: Risk, control: Cont
   const { user } = context
   if (!user) return false
   if (!canAccess(context, 'controls', 'edit')) return false
+
+  // Owners keep edit rights on what they own whatever their BU scope.
+  if (hasRole(user, RISK_OWNER_ROLE_ID) && risk.riskOwnerId === user.id) return true
+  if (hasRole(user, CONTROL_OWNER_ROLE_ID) && control.ownerId === user.id) return true
   if (!hasBusinessUnitAccess(context, risk.businessUnitId)) return false
 
   if (isAdministrator(user) || hasRole(user, RISK_MANAGER_ROLE_ID)) return true
-  if (hasRole(user, RISK_OWNER_ROLE_ID) && risk.riskOwnerId === user.id) return true
-  if (hasRole(user, CONTROL_OWNER_ROLE_ID) && control.ownerId === user.id) return true
   return !holdsNarrowRole(user)
 }
 
@@ -194,11 +215,13 @@ export function canEditAction(context: AccessContext, risk: Risk, action: Remedi
   const { user } = context
   if (!user) return false
   if (!canAccess(context, 'actions', 'edit')) return false
+
+  // Owners keep edit rights on what they own whatever their BU scope.
+  if (hasRole(user, RISK_OWNER_ROLE_ID) && risk.riskOwnerId === user.id) return true
+  if (hasRole(user, ACTION_OWNER_ROLE_ID) && action.ownerId === user.id) return true
   if (!hasBusinessUnitAccess(context, risk.businessUnitId)) return false
 
   if (isAdministrator(user) || hasRole(user, RISK_MANAGER_ROLE_ID)) return true
-  if (hasRole(user, RISK_OWNER_ROLE_ID) && risk.riskOwnerId === user.id) return true
-  if (hasRole(user, ACTION_OWNER_ROLE_ID) && action.ownerId === user.id) return true
   return !holdsNarrowRole(user)
 }
 
@@ -242,6 +265,7 @@ export function mergeAuthorisedRiskUpdate(
     result.targetDate = submitted.targetDate
     result.responseType = submitted.responseType
     result.outlook = submitted.outlook
+    result.description = submitted.description
     result.cause = submitted.cause
     result.event = submitted.event
     result.consequence = submitted.consequence

@@ -39,7 +39,6 @@ export default defineConfig([
     'coverage',
     'playwright-report',
     'test-results',
-    'app.html',
   ]),
 
   // Base configuration for all application source.

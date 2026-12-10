@@ -6,9 +6,13 @@ import { createSeedState } from '../seed/index.ts'
 import { isLegacyV7Shape, migrateLegacyV7Shape } from './legacy-v7.ts'
 import {
   repairBusinessUnitTree,
+  repairControlRegister,
   repairDefaults,
+  repairDemoRequests,
   repairMatrix,
+  repairRisks,
   repairRoles,
+  repairReportSections,
   repairSavedViews,
   repairSuperAdminUser,
   repairUserScopes,
@@ -34,9 +38,17 @@ const ARRAY_COLLECTIONS = [
   'customAttributes',
   'risks',
   'savedViews',
+  'matrixVersions',
   'dashboards',
+  'dashboardViews',
+  'dashboardLayouts',
   'reportTemplates',
   'auditEvents',
+  'demoRequests',
+  'controls',
+  'controlDeficiencies',
+  'controlRiskLinks',
+  'controlColumnPreferences',
 ] as const
 
 function ensureCollections(state: Record<string, unknown>): void {
@@ -79,9 +91,17 @@ export function migrateState(raw: unknown): MigrationOutcome {
   repairBusinessUnitTree(state, notes)
   repairSuperAdminUser(state, notes)
   repairUserScopes(state, notes)
+  repairRisks(state, notes)
   repairSavedViews(state, notes)
   repairDefaults(state, notes)
+  // After repairDefaults, so a restored seed template is normalised too.
+  repairReportSections(state, notes)
   repairMatrix(state, notes)
+  // After repairDefaults, so solution references resolve against restored content.
+  repairDemoRequests(state, notes)
+  // Last: it resolves controls against the repaired unit tree, findings and
+  // links against the repaired controls, and risks that repairRisks kept.
+  repairControlRegister(state, notes)
 
   const validated = validateAppState(state)
   if (!validated.ok) return { ok: false, errors: validated.errors }

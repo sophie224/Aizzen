@@ -57,8 +57,8 @@ export function createSeedBusinessUnits(): BusinessUnit[] {
 
 /**
  * Demo directory. Passwords are demo-only and stored in plain text — a known,
- * documented Phase 1 limitation replaced by SSO / Google identity linking in
- * M15 (ARCHITECTURE.md §6.1, §11).
+ * documented Phase 1 limitation replaced by server-side authentication in
+ * Phase 2 (ARCHITECTURE.md §6.1, §11).
  *
  * The three administrator accounts follow the PRD test-user list (p. 5), which
  * takes precedence over the legacy v7 build's addresses.
@@ -87,9 +87,9 @@ export function createSeedUsers(): User[] {
     },
     {
       id: 'usr_admin_sp',
-      name: 'S. Phikidze',
+      name: 'S. Pkhikidze',
       title: 'Administration',
-      email: 's.phikidze@aizzen.com',
+      email: 's.pkhikidze@aizzen.com',
       password: 'Admin#2026',
       status: 'Active',
       roleIds: ['role_admin'],

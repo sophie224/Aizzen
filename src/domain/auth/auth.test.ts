@@ -19,7 +19,7 @@ function user(overrides: Partial<User> = {}): User {
 const USERS: User[] = [
   user(),
   user({ id: 'usr_inactive', email: 'former.staff@erm.local', password: 'Old#2026', status: 'Inactive' }),
-  user({ id: 'usr_mixed', email: 'S.Phikidze@Aizzen.com', password: 'Admin#2026' }),
+  user({ id: 'usr_mixed', email: 'S.Pkhikidze@Aizzen.com', password: 'Admin#2026' }),
 ]
 
 describe('normalizeEmail', () => {
@@ -38,7 +38,7 @@ describe('findUserByEmail', () => {
   })
 
   it('matches a stored address that is itself mixed case', () => {
-    expect(findUserByEmail(USERS, 's.phikidze@aizzen.com')?.id).toBe('usr_mixed')
+    expect(findUserByEmail(USERS, 's.pkhikidze@aizzen.com')?.id).toBe('usr_mixed')
   })
 
   it('returns undefined for an unknown address', () => {
@@ -117,5 +117,22 @@ describe('resolveSessionUser', () => {
 
   it('returns null when signed out', () => {
     expect(resolveSessionUser(USERS, null)).toBeNull()
+  })
+})
+
+describe('authenticate edge cases', () => {
+  it('prefers the active account when an email is shared with a deactivated one', () => {
+    const users = [
+      user({ id: 'usr_old', status: 'Inactive', password: 'Old#2026' }),
+      user({ id: 'usr_new', password: 'New#2026' }),
+    ]
+    expect(findUserByEmail(users, 'admin@erm.local')?.id).toBe('usr_new')
+    const result = authenticate(users, { email: 'admin@erm.local', password: 'New#2026' })
+    expect(result.ok && result.user.id).toBe('usr_new')
+  })
+
+  it('refuses an account whose password is blank, even with a blank attempt', () => {
+    const users = [user({ password: '' })]
+    expect(authenticate(users, { email: 'admin@erm.local', password: '' }).ok).toBe(false)
   })
 })

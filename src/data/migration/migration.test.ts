@@ -4,6 +4,7 @@ import type { AppState } from '../../domain/types/index.ts'
 import { validateAppState } from '../../domain/validation/app-state.ts'
 import { createSeedState } from '../seed/index.ts'
 import { migrateState } from './index.ts'
+import { DEFAULT_REGISTER_COLUMNS } from './repair.ts'
 
 /** Migrates and fails loudly with the validation errors if it did not work. */
 function migrate(raw: unknown): { state: AppState; notes: string[] } {
@@ -33,11 +34,11 @@ function countNested(state: AppState, key: 'controls' | 'actions' | 'history' | 
   return state.risks.reduce((total, risk) => total + risk[key].length, 0)
 }
 
-describe('legacy v7 -> v8 migration', () => {
+describe('legacy v7 -> current migration', () => {
   it('produces state that satisfies canonical validation', () => {
     const { state } = migrate(baseline)
     expect(validateAppState(state).ok).toBe(true)
-    expect(state.schemaVersion).toBe(8)
+    expect(state.schemaVersion).toBe(13)
   })
 
   it('preserves every collection count', () => {
@@ -309,6 +310,105 @@ describe('repair: dangling references', () => {
   })
 })
 
+describe('repair: matrix configuration (CR-003)', () => {
+  it('adds the configuration fields to a pre-CR-003 matrix', () => {
+    const seeded = createSeedState()
+    // A matrix as stored before the configuration fields existed.
+    const legacy = {
+      cells: seeded.matrix.cells,
+      colors: seeded.matrix.colors,
+      impactLabels: {
+        1: { en: 'Minor', ka: 'მცირე' }, 2: { en: 'Moderate', ka: '' },
+        3: { en: 'Major', ka: '' }, 4: { en: 'Severe', ka: '' }, 5: { en: 'Critical', ka: '' },
+      },
+      likelihoodLabels: {
+        1: { en: 'Remote', ka: '', probability: '0%-5%' },
+        2: { en: 'Unlikely', ka: '', probability: '6%-35%' },
+        3: { en: 'Possible', ka: '', probability: '36%-65%' },
+        4: { en: 'Likely', ka: '', probability: '66%-95%' },
+        5: { en: 'Almost Certain', ka: '', probability: 'Once in 10 years' },
+      },
+    }
+    seeded.matrix = legacy as unknown as AppState['matrix']
+
+    const { state } = migrate(seeded)
+
+    expect(state.matrix.version).toBe(1)
+    expect(state.matrix.scaleNameEn).toBe('Rating')
+    expect(state.matrix.levels.map((level) => level.key)).toEqual([
+      'Low', 'Medium', 'High', 'Significant',
+    ])
+    // The legacy display band is parsed into a real percentage band…
+    expect(state.matrix.likelihoodLabels[2].percentFrom).toBe(6)
+    expect(state.matrix.likelihoodLabels[2].percentTo).toBe(35)
+    // …and an unparseable one is preserved as the free-text value.
+    expect(state.matrix.likelihoodLabels[5].percentFrom).toBeNull()
+    expect(state.matrix.likelihoodLabels[5].textEn).toBe('Once in 10 years')
+    // A configured name is never overwritten.
+    expect(state.matrix.impactLabels[1].ka).toBe('მცირე')
+  })
+
+  it('keeps a configured matrix untouched and stays idempotent', () => {
+    const seeded = createSeedState()
+    seeded.matrix = {
+      ...seeded.matrix,
+      version: 4,
+      scaleNameEn: 'Severity',
+      levels: seeded.matrix.levels.map((level) =>
+        level.key === 'High' ? { ...level, nameEn: 'Elevated' } : level,
+      ),
+    }
+
+    const once = migrate(seeded).state
+    const twice = migrate(once).state
+
+    expect(once.matrix.version).toBe(4)
+    expect(once.matrix.scaleNameEn).toBe('Severity')
+    expect(twice.matrix.levels.find((level) => level.key === 'High')?.nameEn).toBe('Elevated')
+    expect(JSON.stringify(twice.matrix)).toBe(JSON.stringify(once.matrix))
+  })
+})
+
+describe('repair: manual risk description', () => {
+  /** A risk record as stored before CR-002 added the field. */
+  function riskWithoutDescription(): AppState['risks'][number] {
+    return {
+      id: 'risk_old', ref: 'TECH-001', title: 'Legacy record', type: 'Current',
+      categoryId: 'cat_16', businessUnitId: 'bu_technology', riskOwnerId: 'usr_owner',
+      originDate: '2026-01-01', reviewDate: '2027-01-01', targetDate: '2026-07-01',
+      status: 'In Progress', responseType: 'Mitigate', outlook: 'Stable',
+      cause: 'A cause', event: 'An event', consequence: 'A consequence', statusNarrative: '',
+      inherent: { impact: 3, likelihood: 3 }, residual: { impact: 3, likelihood: 3 },
+      target: { impact: 2, likelihood: 2 }, controls: [], actions: [],
+      acceptance: { rationale: '', initiatorId: '', approverId: '', approvalDate: '', validUntil: '', reviewDate: '' },
+      custom: {}, history: [], audit: [], updatedAt: '2026-01-01T00:00:00.000Z',
+    } as unknown as AppState['risks'][number]
+  }
+
+  it('adds an empty description to a risk that predates the field', () => {
+    const seeded = createSeedState()
+    seeded.risks = [riskWithoutDescription()]
+
+    const { state, notes } = migrate(seeded)
+
+    // Filled with an empty string — never back-filled from the event text.
+    expect(state.risks[0].description).toBe('')
+    expect(state.risks[0].event).toBe('An event')
+    expect(notes.join(' ')).toContain('description')
+  })
+
+  it('leaves a stored description untouched and stays idempotent', () => {
+    const seeded = createSeedState()
+    seeded.risks = [{ ...riskWithoutDescription(), description: 'Written by hand.' }]
+
+    const once = migrate(seeded).state
+    const twice = migrate(once).state
+
+    expect(once.risks[0].description).toBe('Written by hand.')
+    expect(twice.risks[0].description).toBe('Written by hand.')
+  })
+})
+
 describe('repair: saved views', () => {
   it('restores missing columns and view mode', () => {
     const seeded = createSeedState()
@@ -339,6 +439,79 @@ describe('repair: missing defaults', () => {
     expect(state.reportTemplates.length).toBeGreaterThan(0)
     expect(Object.keys(state.siteContent).length).toBeGreaterThan(0)
     expect(notes.join(' ')).toContain('default dashboard')
+  })
+})
+
+describe('repair: compact register sections', () => {
+  /** Replaces the seeded template with one compact section carrying `columns`. */
+  function withColumns(columns: string[]): AppState {
+    const seeded = createSeedState()
+    seeded.reportTemplates = [
+      {
+        id: 'rpt_legacy', nameEn: 'Legacy pack', nameKa: '',
+        descriptionEn: '', descriptionKa: '',
+        sections: [
+          {
+            id: 'sec_register', type: 'compactRegister',
+            titleEn: 'Register', titleKa: '', columns, filters: {},
+          },
+        ],
+      },
+    ]
+    return seeded
+  }
+
+  function sectionColumns(state: AppState): string[] {
+    const section = state.reportTemplates[0].sections[0]
+    return section.type === 'compactRegister' ? section.columns : []
+  }
+
+  it('drops columns no renderer covers', () => {
+    // `trend`, `controls` and `response` exist in the register but not in the
+    // compact section, and were reachable from a v7 template.
+    const { state, notes } = migrate(withColumns(['ref', 'trend', 'controls', 'response', 'status']))
+
+    expect(sectionColumns(state)).toEqual(['ref', 'status'])
+    expect(notes.join(' ')).toContain('normalised register columns')
+  })
+
+  it('falls back to the default columns when nothing survives', () => {
+    const { state } = migrate(withColumns(['trend', 'controls']))
+    expect(sectionColumns(state)).toEqual(DEFAULT_REGISTER_COLUMNS)
+  })
+
+  it('keeps custom attribute columns, including deactivated ones', () => {
+    const seeded = createSeedState()
+    const attribute = seeded.customAttributes[0]
+    attribute.active = false
+    const withAttribute = withColumns(['ref', attribute.id])
+    withAttribute.customAttributes = seeded.customAttributes
+
+    // Deactivation hides the field but preserves stored values, so the column
+    // must survive migration rather than be repaired away.
+    expect(sectionColumns(migrate(withAttribute).state)).toEqual(['ref', attribute.id])
+  })
+
+  it('leaves a valid column list untouched', () => {
+    const columns = ['ref', 'title', 'residual', 'status']
+    const { state, notes } = migrate(withColumns(columns))
+
+    expect(sectionColumns(state)).toEqual(columns)
+    expect(notes.join(' ')).not.toContain('normalised register columns')
+  })
+
+  it('renames the v7 column slugs on the baseline template', () => {
+    // The v7 fixture stores ['number','risk','category','owner','residual',
+    // 'target','status','trend'] — none of which the v8 renderer knows, which
+    // is what blanked the Reports page before this pass existed.
+    const { state } = migrate(baseline)
+    const section = state.reportTemplates[0].sections.find(
+      (candidate) => candidate.type === 'compactRegister',
+    )
+
+    expect(section?.type === 'compactRegister' && section.columns).toEqual([
+      'ref', 'title', 'category', 'riskOwner', 'residual', 'target', 'status',
+    ])
   })
 })
 
@@ -376,5 +549,119 @@ describe('repair: rating matrix', () => {
     const { state } = migrate(seeded)
     expect(state.matrix.cells).toHaveLength(25)
     expect(state.matrix.colors.Low).toBe('#00B050')
+  })
+})
+
+describe('repair: public demo requests (schema 12)', () => {
+  const request = {
+    id: 'demo_1',
+    submittedAt: '2026-08-17T09:30:00.000Z',
+    firstName: 'Nino',
+    lastName: 'Beridze',
+    email: 'nino@example.com',
+    jobTitle: 'Head of Risk',
+    company: 'Example Bank',
+    country: 'GE',
+    phone: '+995 32 200 00 00',
+    solutionIds: ['solution_risk'],
+    message: '',
+    consent: true,
+    language: 'en',
+    status: 'Contacted',
+    handledBy: 'usr_super_admin',
+    handledAt: '2026-08-17T10:00:00.000Z',
+    notes: '',
+  }
+
+  it('adds the collection to state that predates it', () => {
+    const seeded = createSeedState()
+    delete (seeded as Partial<AppState>).demoRequests
+
+    const { state } = migrate(seeded)
+    expect(state.demoRequests).toEqual([])
+  })
+
+  it('leaves a valid request untouched', () => {
+    const seeded = createSeedState()
+    seeded.demoRequests = [structuredClone(request) as AppState['demoRequests'][number]]
+
+    const { state } = migrate(seeded)
+    expect(state.demoRequests).toEqual([request])
+  })
+
+  /*
+   * The one collection an unauthenticated visitor can append to, so what comes
+   * back off storage is treated as untrusted input rather than trusted state.
+   */
+  it('coerces a tampered record instead of trusting it', () => {
+    const seeded = createSeedState()
+    seeded.demoRequests = [
+      {
+        ...request,
+        status: 'Archived',
+        language: 'fr',
+        consent: 'yes',
+        solutionIds: ['solution_risk', 'solution_ghost'],
+        notes: 42,
+      } as unknown as AppState['demoRequests'][number],
+    ]
+
+    const { state } = migrate(seeded)
+    const [repaired] = state.demoRequests
+
+    expect(repaired.status).toBe('New')
+    expect(repaired.language).toBe('en')
+    expect(repaired.consent).toBe(false)
+    expect(repaired.solutionIds).toEqual(['solution_risk'])
+    expect(repaired.notes).toBe('')
+  })
+
+  it('drops entries that are not objects at all', () => {
+    const seeded = createSeedState()
+    seeded.demoRequests = [
+      structuredClone(request) as AppState['demoRequests'][number],
+      'nonsense' as unknown as AppState['demoRequests'][number],
+    ]
+
+    const { state, notes } = migrate(seeded)
+    expect(state.demoRequests).toHaveLength(1)
+    expect(notes.join(' ')).toContain('unreadable')
+  })
+
+  it('is idempotent', () => {
+    const seeded = createSeedState()
+    seeded.demoRequests = [structuredClone(request) as AppState['demoRequests'][number]]
+
+    const once = migrate(seeded).state
+    const twice = migrate(once).state
+    expect(twice.demoRequests).toEqual(once.demoRequests)
+  })
+})
+
+describe('repair: site content fields', () => {
+  /*
+   * Content saved before a schema step must not leave the page it feeds blank
+   * — the request-demo copy arrived in 12 and every earlier record lacks it.
+   */
+  it('fills fields a stored record predates without touching configured ones', () => {
+    const seeded = createSeedState()
+    seeded.siteContent.heroTitle = 'Our own headline'
+    delete (seeded.siteContent as Partial<AppState['siteContent']>).requestDemoTitle
+    delete (seeded.siteContent as Partial<AppState['siteContent']>).requestDemoHighlights
+
+    const { state, notes } = migrate(seeded)
+
+    expect(state.siteContent.heroTitle).toBe('Our own headline')
+    expect(state.siteContent.requestDemoTitle.length).toBeGreaterThan(0)
+    expect(state.siteContent.requestDemoHighlights.length).toBeGreaterThan(0)
+    expect(notes.join(' ')).toContain('site content')
+  })
+
+  it('keeps a field an administrator deliberately emptied', () => {
+    const seeded = createSeedState()
+    seeded.siteContent.contactPhone = ''
+
+    const { state } = migrate(seeded)
+    expect(state.siteContent.contactPhone).toBe('')
   })
 })

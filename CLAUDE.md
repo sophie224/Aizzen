@@ -8,7 +8,7 @@ Guidance for Claude Code working in this repository. Read `ARCHITECTURE.md` for 
 
 Aizzen Risk Management (RM) web platform: a bilingual (ქართული / English) Enterprise Risk Management SPA for a risk register, inherent/residual/target assessment, controls, remediation actions, acceptance, dashboards and reports, plus an OU-style Administration module and a public-site CMS.
 
-The work in progress is a **refactor**: `app.html` (a single 2.5 MB file, React via `React.createElement`, `schemaVersion: 7`) is being reorganised into a modular React + TypeScript SPA under `src/`, with a Phase 2 backend cutover path.
+The work in progress is a **refactor** of the legacy single-file `app.html` (2.5 MB, React via `React.createElement`, `schemaVersion: 7`) into a modular React + TypeScript SPA under `src/`, with a Phase 2 backend cutover path. The legacy file has been removed from the repository; `fixtures/legacy-state.json` is the frozen parity baseline.
 
 **Spec:** `docs/RM_Platform.pdf` — 74 pages: PRD (pp. 1–7) + as-built addendum manuals (pp. 8–74).
 
@@ -27,16 +27,21 @@ The work in progress is a **refactor**: `app.html` (a single 2.5 MB file, React 
 | Module system | ESM (`"type": "module"`) | `verbatimModuleSyntax`, `moduleResolution: bundler` |
 | Target | `es2023`, DOM | `jsx: react-jsx` |
 
-**Not yet installed but implied by the architecture** — add deliberately in M1, do not assume they exist: router, session/UI store (Zustand-style), server-state/query layer, Vitest + Testing Library, Playwright.
+Also installed: React Router (routing), Zustand (session/UI store), Vitest + Testing Library (unit/component tests), Playwright (e2e), Stylelint. There is no server-state/query library yet — add one deliberately with the API adapter (M17).
 
 ### Scripts
 
 ```
-npm run dev       # vite dev server
+npm run dev       # vite dev server, http://localhost:5173/Aizzen/
 npm run build     # tsc -b && vite build
-npm run lint      # eslint .
+npm run lint      # eslint .  (lint:css runs stylelint)
+npm test          # vitest
+npm run e2e       # playwright, own dev server on port 5180 at base "/"
+npm run verify    # lint + lint:css + typecheck + test + build
 npm run preview   # vite preview
 ```
+
+The deploy workflow (`.github/workflows/deploy.yml`) runs lint, typecheck and unit tests before building; a failing check blocks the deploy. The URL sub-path comes only from Vite's `base` (`VITE_BASE_PATH`, default `/Aizzen/`); the router reads it via `import.meta.env.BASE_URL` — never hard-code `/Aizzen` elsewhere.
 
 ### Compiler flags already enforced
 
@@ -92,7 +97,7 @@ Every master-data label is a pair: `*En` (required) and `*Ka` (optional). When t
 ### Persistence
 
 - Storage key is `erm-risk-management-v3-state` — **retained deliberately for backward compatibility. Do not rename it.**
-- Current `schemaVersion = 8`. The legacy `app.html` is at 7; the migration must handle it.
+- Current `schemaVersion = 13`. The legacy `app.html` is at 7; the migration must handle it.
 - Migration is **idempotent**, never intentionally deletes valid risk data, fills missing collections with defaults, repairs invalid references conservatively, and persists only after success.
 
 ### Audit and history are separate mechanisms
@@ -129,9 +134,11 @@ Default 2026 matrix (Impact rows 5→1, Likelihood columns 1→5):
 Colours: Low `#00B050` · Medium `#FFF200` · High `#FFB900` · Significant `#F32121`.
 Likelihood horizon is **next 12 months** (2026 matrix), not LEG-POL-001's older 3-year table.
 
+The whole matrix is **administrator-configurable** (CR-003): the scale name, the four level display names, the impact and likelihood criterion names, descriptions and percentage bands, the colours and all 25 cells. `Low | Medium | High | Significant` remain the **stable stored keys** — renaming a level never touches cells, filters, saved views or exports. Every screen reads these through `src/domain/risk-engine` (`scaleName`, `ratingName`, `impactLabel`, `likelihoodBand`, …); no component may hold its own copy of a label, band or colour. Saving is explicit, versioned and audited, and assessment snapshots record the matrix version they were taken against.
+
 ### Required fields
 
-`title`, `categoryId`, `riskOwnerId`, and **all three of `cause`, `event`, `consequence`**. Response `Accept` requires an acceptance rationale; status `Accepted` requires approver, approval date and valid-until.
+`title`, `categoryId`, `riskOwnerId`, and **all three of `cause`, `event`, `consequence`**. `description` is a separate optional free-text field — manual only, never derived from the structured three. Response `Accept` requires an acceptance rationale; status `Accepted` requires approver, approval date and valid-until.
 
 ### Three indicators that must stay distinct
 
@@ -155,9 +162,13 @@ AND Field-level role rule
 
 `risks: edit` alone never means "may edit every risk."
 
+The **Dashboard module** (CR-004) is one aggregation — `src/domain/dashboard/analytics.ts` — over the register set the user may see, filtered through the SAME `matchesFilters` predicate the Register uses, so a widget total and the register result under identical filters are the same computation. Filter state lives in the URL; every tile, cell and segment links into the Register with the filters that reproduce it. Widget labels and colours come from the matrix configuration only.
+
 Modules: `dashboard`, `register`, `risks`, `controls`, `actions`, `reports`, `audit`, `administration`. Website Administration sits **outside** this matrix behind a Super Admin–only guard.
 
-Record visibility: Super Admin / Admin / Risk Manager → all; Auditor → all but read-only; Risk Owner → own risks; Control Owner → risks holding a control they own; Action Owner → risks holding an action they own; custom role → effective BU scope.
+The **Control Register** and **Control Deficiency Register** (CR-2026) consume the `controls` module permission and the existing OU hierarchy — they add no module and change no role. A control is mapped to exactly one business unit and is visible only inside that unit's effective scope. Both registers sit behind `appConfig.controlRegistersEnabled` (`VITE_FEATURE_CONTROL_REGISTERS=off` hides the navigation *and* unregisters the routes). `AppState.controls` is the organisation-wide register; `Risk.controls` is the per-risk narrative list and is a **different thing** — never merge them. Scale levels (`effectiveness`, `maturity`, `assurance`, `classifications`) follow the matrix rule: the stored `key` is stable, the label and colour are configuration, and every screen reads them through `src/domain/controls`.
+
+Record visibility: Super Admin / Admin → all; Risk Manager → all within their effective BU scope (grant the top-level unit for the whole organisation); Auditor → same, read-only; Risk Owner → own risks; Control Owner → risks holding a control they own; Action Owner → risks holding an action they own — **ownership applies regardless of BU scope**; custom role → effective BU scope. See `ARCHITECTURE.md` §5.3 for the decision.
 
 **Business Unit inheritance:** a direct grant on a parent covers the parent and *all* descendants including future ones; a grant on a child covers that child and its descendants only. **No upward and no sibling inheritance.**
 
@@ -171,11 +182,11 @@ Categories, business units, custom attributes and users are deactivated, never h
 
 ## Security constraints (non-negotiable)
 
-- **Never put a secret in frontend code** — no Google client secret, no AWS credential, no access token, no sensitive configuration. Secrets live in environment variables / a secrets manager, and AWS S3 is reached only through the backend.
+- **Never put a secret in frontend code** — no AWS credential, no access token, no sensitive configuration. Secrets live in environment variables / a secrets manager, and AWS S3 is reached only through the backend.
 - **Never store authentication tokens or sensitive session data in `localStorage`.** Sessions use HttpOnly, Secure, SameSite cookies, with the session ID rotated after login.
-- **Google Sign-In authenticates identity only.** Roles and permissions always come from the internal user-management system. Do **not** auto-provision users; do **not** grant access on email domain; do **not** derive permissions from Google profile data. Require `email_verified === true`, an existing **active** internal user with the same normalized email, and server-side ID-token validation (signature, issuer, audience, expiry, nonce) via Authorization Code + PKCE with `state`/`nonce` replay protection.
+- **No Google Sign-In.** Google Sign-In was removed from the product on 2026-12-10 at the owner's request (the `server/` auth service, the sign-in button and the `googleSub` user field are gone). Do not reintroduce it without an explicit request. Any future external identity provider authenticates identity only — roles and permissions always come from the internal user-management system; never auto-provision users or grant access on email domain.
 - Access-denied messages are **generic** — never reveal whether an email is registered.
-- Audit successful logins, failed attempts, account-linking events and access denials. Apply login rate limiting.
+- Audit successful logins, failed attempts and access denials. Apply login rate limiting.
 - Follow OWASP Top 10, least privilege, secure defaults and input validation. Client-supplied role or scope claims are never trusted; every endpoint recomputes access.
 - **The Phase 1 client-side guard is a workflow simulation, not a security boundary.** Say so; don't describe it as production security. Known Phase 1 gaps: readable/modifiable localStorage, plain-text local passwords, tamperable audit trail, inspectable seed data.
 
@@ -216,16 +227,16 @@ Categories, business units, custom attributes and users are deactivated, never h
 ## Repository map
 
 ```
-app.html            legacy single-file build (reference for parity; do not extend)
+docs/Request_for_Change_Control_Registers.pdf  the CR-2026 change request
 docs/RM_Platform.pdf the spec — source of truth
 index.html          Vite entry
 src/                the refactored SPA (in progress)
-public/             favicon.svg, icons.svg
+public/             favicon.svg
 ARCHITECTURE.md     system design, data models, module boundaries
 PLAN.md             ordered milestones with acceptance criteria
 ```
 
-`README.md` is still the stock Vite template text and should be replaced when the SPA is real.
+`docs/DESIGN-UPLIFT-REQUEST-v2.md` is the design uplift request (UI/UX only; no functional changes).
 
 ---
 

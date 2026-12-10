@@ -3,7 +3,7 @@
 **Source of truth:** `docs/RM_Platform.pdf` (PRD v0.1 + as-built addendum, AIZEN Risk & Compliance 4.1.0).
 **Status:** target architecture for the refactor of `app.html` (single-file build) into a modular React + TypeScript SPA, with a Phase 2 backend cutover path.
 
-> **Precedence rule.** Where the PRD (pp. 1–7: principles, scope, storage, branding, roles, admin, auth, Google Sign-In) conflicts with the addendum manuals (pp. 8–74, "Old Aizen documentation"), **the PRD wins**. Within the addendum, source priority is: Risk Rating Matrix 2026 → ERM Framework v1.0 → Risk Category Library 2026 → LEG-POL-001 → Change Requests → AIZEN 4.1.0 as-built code.
+> **Precedence rule.** Where the PRD (pp. 1–7: principles, scope, storage, branding, roles, admin, auth) conflicts with the addendum manuals (pp. 8–74, "Old Aizen documentation"), **the PRD wins**. Within the addendum, source priority is: Risk Rating Matrix 2026 → ERM Framework v1.0 → Risk Category Library 2026 → LEG-POL-001 → Change Requests → AIZEN 4.1.0 as-built code.
 
 ---
 
@@ -22,7 +22,7 @@ Two administrative spaces exist and must remain distinct:
 
 | Space | Governs | Who can open it |
 |---|---|---|
-| **Risk Administration** (`/app/administration`) | categories, business units, custom attributes, users, roles, matrix, client branding, SSO draft, data tools | Administrator + Super Administrator |
+| **Risk Administration** (`/administration`) | categories, business units, custom attributes, users, roles, matrix, client branding, SSO draft, data tools | Administrator + Super Administrator |
 | **Website Administration** | AIZEN public site, About Us, solutions, team members, demo media | **Super Administrator only** (dedicated role guard, *not* part of the module permission matrix) |
 
 ### 1.1 Non-negotiable constraints carried from the PRD
@@ -42,9 +42,9 @@ The refactor replaces a single 6 481-line `app.html` (React via `React.createEle
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│  Routes / Pages            /app/dashboard, /app/register,     │
-│                            /app/risks/:id, /app/reports,      │
-│                            /app/administration, /admin/site   │
+│  Routes / Pages            /dashboard, /register,             │
+│                            /risks/:id, /reports,              │
+│                            /administration, /admin/site       │
 ├──────────────────────────────────────────────────────────────┤
 │  Feature components        RiskRegisterTable, RiskEditor,     │
 │                            DashboardBuilder, ReportBuilder,   │
@@ -107,12 +107,14 @@ The risk record therefore stores **only `impact` and `likelihood`** per assessme
 
 ```
 AppState {
-  schemaVersion      // current: 8
+  schemaVersion      // current: 13
   users[]            roles[]            categories[]
   businessUnits[]    customAttributes[] matrix
   risks[]            savedViews[]       dashboards[]
   reportTemplates[]  auditEvents[]      branding
-  ssoConfig          siteContent
+  ssoConfig          siteContent        demoRequests[]
+  controls[]         controlDeficiencies[]  controlRiskLinks[]
+  controlConfig      controlColumnPreferences[]
   // + local session references (not authoritative business data)
 }
 ```
@@ -120,6 +122,10 @@ AppState {
 Entities reference each other by **stable opaque string IDs** (UUID/ULID in Phase 2):
 
 ```
+control.businessUnitId       → businessUnit.id   (exactly one OU per control)
+controlDeficiency.controlId  → control.id
+controlRiskLink.riskId       → risk.id
+controlRiskLink.controlId    → control.id
 risk.categoryId       → category.id
 risk.businessUnitId   → businessUnit.id
 risk.riskOwnerId      → user.id
@@ -128,6 +134,7 @@ action.ownerId        → user.id
 user.roleIds          → role.id[]
 user.businessUnitIds  → businessUnit.id[]
 reportSection.dashboardId → dashboard.id
+demoRequest.solutionIds   → siteSolution.id[]
 ```
 
 ### 3.2 Risk
@@ -147,6 +154,7 @@ reportSection.dashboardId → dashboard.id
 | `status` | enum | manager controlled (`Draft` default) |
 | `responseType` | enum | `Avoid` \| `Mitigate` \| `Transfer` \| `Accept` |
 | `outlook` | enum | `Increasing` \| `Stable` \| `Decreasing` — **manual**, never overwritten by computed trend |
+| `description` | text | manual free-text summary, optional, max 2 000 chars — **never derived from cause/event/consequence** (CR-002) |
 | `cause` / `event` / `consequence` | text | **all three required** |
 | `statusNarrative` | text | monitoring/reporting narrative |
 | `inherent` / `residual` / `target` | `Score` | `{ impact: 1–5, likelihood: 1–5 }` |
@@ -203,7 +211,7 @@ Global `auditEvents` powers Recent Activity and Administration review; the risk-
 - **Category** — two levels: `level1En` (required), `level1Ka`, `level2En` (required), `level2Ka`, `active`. Seed library: 5 Level 1 groups, 38 Level 2 categories. Never hard-delete a used category — deactivate; old risks keep the reference and historical reporting still resolves the label.
 - **Business Unit** — `id`, `code` (required, unique, uppercase), `nameEn` (required), `nameKa`, `parentId` (blank = root), `active`. Unlimited depth.
 - **Custom Attribute** — `id` (stable key into `risk.custom`), `labelEn`, `labelKa`, `type` (`text` | `number` | `date` | `select` | `user`), `options` (comma-separated, trimmed, empties dropped), `active`, `showInRegister`. Defaults: number → `0`, everything else → `''`. Deactivating hides the field but **never deletes stored values**.
-- **User** — `id`, `name` (required), `title`, `email` (required, login identifier), `password` (Phase 1 demo only), `status` (Active/Inactive), `roleIds[]` (≥1 required), `businessUnitIds[]` (≥1 required). Phase 2 adds the Google `sub` identifier (§6). No hard delete — deactivate, because users are referenced by ownership, controls, actions, assessments and audit.
+- **User** — `id`, `name` (required), `title`, `email` (required, login identifier), `password` (Phase 1 demo only), `status` (Active/Inactive), `roleIds[]` (≥1 required), `businessUnitIds[]` (≥1 required). No hard delete — deactivate, because users are referenced by ownership, controls, actions, assessments and audit.
 - **Role** — nameEn, nameKa, description, and a permission level per module.
 - **Matrix** — 25 cells `{ impact, likelihood, rating }` plus four rating colours.
 
@@ -246,7 +254,7 @@ interface AppRepository {
 
 ### 4.1 Schema migration and repair
 
-Current `schemaVersion = 8` (the legacy `app.html` is at 7 — the migration path must handle it). Migration is **idempotent**, never intentionally deletes valid risk data, fills missing collections with defaults, repairs invalid references conservatively, and persists only after a successful migration.
+Current `schemaVersion = 12` (9 added the manual `Risk.description` from CR-002; 10 adds the configurable rating matrix from CR-003 — matrix version, scale name, level display names, criterion descriptions and percentage bands, plus `matrixVersions` and the `matrixVersion` stamp on assessment snapshots; 11 adds the Dashboard module's saved views and per-user widget layouts from CR-004; 12 adds the public demo-request intake — the `demoRequests` collection and the site-content copy the form renders. Every step is additive and migration fills what is missing without overwriting configured values. The legacy `app.html` is at 7 — the migration path must handle it). Migration is **idempotent**, never intentionally deletes valid risk data, fills missing collections with defaults, repairs invalid references conservatively, and persists only after a successful migration.
 
 | Problem | Repair |
 |---|---|
@@ -257,6 +265,8 @@ Current `schemaVersion = 8` (the legacy `app.html` is at 7 — the migration pat
 | User references a deleted BU | remove the invalid BU ID |
 | Saved View lacks columns/mode | add default `visibleColumns` / `viewMode` |
 | Missing dashboards / reports / site content | restore seed defaults |
+| Site content missing fields a later schema added | fill only the absent keys from the seed; a configured (or deliberately emptied) value is never overwritten |
+| Demo request with a bad status, language, consent flag or unknown solution reference | coerce to the declared type, reset handling state to `New`, drop the dangling reference; entries that are not objects are removed |
 | Incomplete matrix | merge/restore default cells and colours |
 
 Migration must preserve: risk IDs and references, scores, controls/actions, valid ownership references, assessment history, audit events, dashboard/report definitions, custom values.
@@ -309,12 +319,15 @@ Website Administration sits outside this matrix behind a Super Admin guard.
 
 | Role | Sees |
 |---|---|
-| Super Administrator / Administrator / Risk Manager | all risks |
-| Auditor | all risks, read-only |
-| Risk Owner | risks where `riskOwnerId = currentUser.id` |
-| Control Owner | risks with ≥1 control whose `ownerId = currentUser.id` |
-| Action Owner | risks with ≥1 action whose `ownerId = currentUser.id` |
+| Super Administrator / Administrator | all risks, regardless of Business Unit scope |
+| Risk Manager | all risks inside the user's effective Business Unit scope |
+| Auditor | all risks inside the user's effective Business Unit scope, read-only |
+| Risk Owner | risks where `riskOwnerId = currentUser.id` — **regardless of Business Unit scope** |
+| Control Owner | risks with ≥1 control whose `ownerId = currentUser.id` — regardless of scope |
+| Action Owner | risks with ≥1 action whose `ownerId = currentUser.id` — regardless of scope |
 | Custom role | risks inside the user's effective Business Unit scope |
+
+**Decision (2026-12-10) — Business Unit scope vs. the spec's "all risks".** The spec tables (pp. 19, 59) list Risk Manager and Auditor as seeing "all risks"; the as-built v7 code applied Business Unit scope to every role first. We keep the scope for Risk Manager and Auditor: granting the top-level unit gives exactly "all risks" (future units included), while a narrower grant allows a divisional risk manager or a scoped audit. The user editor warns when either role is scoped below the top level. **Ownership is the exception:** an owner always sees and may edit what they own, wherever it sits — otherwise moving a risk or narrowing a scope would silently orphan it.
 
 The Register consumes **only** `visibleRisks(currentUser)`; search, filters and sorting operate on that set. A hidden risk cannot be reached through search or a direct URL.
 
@@ -354,37 +367,13 @@ Phase 1 client logic evaluates named-role branches **in order**, so a user holdi
 
 Email normalized-match → user must be `Active` → plain-text password equality → session user ID stored in browser state → session restored on refresh → logout clears the reference. Known gaps: unhashed passwords, no secure cookie, no MFA, no brute-force protection, editable local state, no server trust boundary. The Administration guard is client-side and is a *workflow simulation, not a security boundary*.
 
-**Demo users** (demo-only passwords): `admin@erm.local` (Administrator), `s.phikidze@aizzen.com` (Administrator), `d.baghdavadze@aizzen.com` (Administrator), plus a Super Admin account with both front-page management and risk-module access.
+**Demo users** (demo-only passwords): `admin@erm.local` (Administrator), `s.pkhikidze@aizzen.com` (Administrator), `d.baghdavadze@aizzen.com` (Administrator), plus a Super Admin account with both front-page management and risk-module access.
 
-### 6.2 Google Sign-In with internal authorization (PRD requirement)
+### 6.2 Google Sign-In — removed
 
-Google authenticates **identity only**. Access, roles and permissions stay under the internal user-management system.
+Google Sign-In was removed from the product on 2026-12-10 at the owner's request (the `server/` auth service, the sign-in button and the `googleSub` user field are gone). Do not reintroduce it without an explicit request.
 
-```
-Sign in with Google
-  → Authorization Code flow with PKCE
-  → server-side ID-token validation
-       signature · issuer · audience · expiry · nonce · state
-  → require email_verified === true
-  → find ACTIVE internal user with the same NORMALIZED email
-  → require internal permission to access the application
-  → first login: link and store Google's stable `sub`
-  → subsequent logins: identity via linked `sub`, still verifying the account is active
-  → roles + permissions loaded ONLY from the internal authorization system
-  → create session: HttpOnly, Secure, SameSite cookie; rotate session ID (anti-fixation)
-```
-
-Hard rules:
-
-- **Never auto-provision.** An administrator must create the user first.
-- **Domain membership grants nothing.** `@aizzen.com` alone is not access; a matching active internal record must exist.
-- **Never derive permissions from Google profile data.**
-- Never expose the Google client secret, access tokens or sensitive config in frontend code — secrets live in environment variables / a secrets manager.
-- **Do not store authentication tokens or sensitive session data in `localStorage`.**
-- Generic access-denied messages that do not reveal whether an email is registered.
-- Login rate limiting; audit-log successful logins, failed attempts, account-linking events and access denials.
-
-The Google button is added to the existing login page without changing the design system, and without removing or degrading existing authentication or Administration functionality.
+The server-side requirements that section described still hold for Phase 2 authentication of any kind: validation on the server, no auto-provisioning, roles only from the internal system, an HttpOnly + Secure + SameSite session cookie rotated after login, no token in `localStorage`, generic denial messages, login rate limiting and audit of logins, failures and denials.
 
 ### 6.3 SAML / SSO roadmap
 
@@ -455,13 +444,40 @@ Existing references never change when a Business Unit is later edited; a new ris
 |---|---|---|
 | `/` | public website — home | none (no session required) |
 | `/about` | public website — About Us | none (no session required) |
+| `/request-demo` | public website — demo request form | none (no session required) |
 | `/login` | sign-in | none |
-| `/app/dashboard` | view and (with rights) manage dashboards | `dashboard: read` |
-| `/app/register` | Risk Register | `register: read` **and** `risks: read` |
-| `/app/risks/:id` | Individual Risk View | record visibility |
-| `/app/reports` | Report template library + generated reports | `reports: read` |
-| `/app/administration` | Risk Administration | Administrator / Super Administrator |
+| `/dashboard` | view and (with rights) manage dashboards | `dashboard: read` |
+| `/register` | Risk Register | `register: read` **and** `risks: read` |
+| `/controls` | Control Register (CR-2026) | `controls: read` + feature flag |
+| `/control-deficiencies` | Control Deficiency Register (CR-2026) | `controls: read` + feature flag |
+| `/risks/:id` | Individual Risk View | record visibility |
+| `/reports` | Report template library + generated reports | `reports: read` |
+| `/administration` | Risk Administration | Administrator / Super Administrator |
 | Website Administration | public-site CMS | Super Administrator only |
+
+The platform pages sit at the top level and share `AppShell` through a pathless layout route. They previously lived under an `/app` prefix; `/app/*` now redirects to the equivalent top-level path (`src/app/legacy-app-path.ts`), preserving query string and hash, so older links keep working. The prefix must not come back: any HTML file named `app.html` at the repository root would be resolved by Vite's dev-server HTML fallback for a request to `/app` and shadow the route.
+
+### 8.1.1 Control Register and Control Deficiency Register (CR-2026)
+
+Two additive modules inside the Risk & Compliance module, delivered against the change request *Control Register & Control Deficiency Register*. Navigation places the Control Register directly under the Risk Register and before Reports, with the Deficiency Register beneath it (FR-CR-01, FR-CD-01).
+
+| Concern | Where it lives | Rule |
+|---|---|---|
+| Records | `AppState.controls`, `.controlDeficiencies` | New collections. `Risk.controls` — the narrative controls captured inside one risk — is a different concept and is untouched. |
+| Risk linkage | `AppState.controlRiskLinks` | A join record, so the `Risk` shape never changes (FR-CR-04). |
+| Scales | `AppState.controlConfig` | Effectiveness, maturity, assurance and finding classification are administrator-configurable, with a stable `key` per level and a version bumped on save (FR-CR-09). |
+| Custom columns | `controlConfig.customColumns` | Typed metadata only — never runtime schema. A column may be flagged to appear in the risk-side linked-controls view (FR-CR-11). |
+| Column order | `AppState.controlColumnPreferences` | Per user, per register; reconciled on read so a stale preference can never blank a grid (FR-CR-07, FR-CD-05). |
+| Domain logic | `src/domain/controls` | Pure: scales, sequence numbering, OU visibility, search, import planning. |
+| Writes | `src/features/controls/mutations.ts` | Every create/update/delete goes through the one transaction and writes an audit event (SEC-10). |
+| Framework libraries | `src/domain/controls/frameworks.ts` | Versioned seed packages: ISO 27001, NIST CSF 2.0, ISO 31000, NIS2, SOX (FR-CR-02). |
+| Feature flag | `appConfig.controlRegistersEnabled` | `VITE_FEATURE_CONTROL_REGISTERS=off` removes the navigation **and the routes** (§7.3, SEC-12, QA-16). |
+
+Identifiers: a manual control takes the next sequential `0001`, a framework control keeps its own UID (`A.5.1`, `GV.OC`) and never consumes a sequence number; findings number independently from `0001` (FR-CR-03, FR-CD-03). Visibility reuses the existing OU hierarchy through `hasBusinessUnitAccess` — the modules consume the platform's scope service rather than reimplementing it (FR-CR-08, FR-CD-07).
+
+Both registers follow the Design Uplift v2 contract: the scale badge is the platform `.pill --level`, not a component of their own; a configured colour never carries small text — `levelBadgeColors()` puts text on a tinted surface and uses the raw colour only as the leading indicator, verified against the live configuration by `badge-contrast.test.ts` (§6.3); uppercase and letter-spacing are scoped to `:lang(en)` so Georgian is never mapped to Mtavruli; and column reordering has a keyboard alternative (SC 2.5.7). See `PLAN.md` for the full section-by-section record, the two SHOULD deviations and the one stop-and-report item.
+
+Two existing screens are touched, both additively (CR §6): the risk editor gains an optional linked-controls picker inside its existing Controls tab, and the Individual Risk View gains a read-only linked-controls panel whose effectiveness and assurance are read from the control, so a change in the register shows on every linked risk without editing the risk (FR-CR-05).
 
 ### 8.2 Risk Management module
 
@@ -469,7 +485,7 @@ Existing references never change when a Business Unit is later edited; a new ris
 
 **Out of scope in Phase 1:** server-side database · real SAML/OIDC · immutable audit ledger · email notifications · approval workflow engine · file/evidence repository · concurrent editing and conflict detection · reminder scheduler · API-enforced permissions.
 
-**Risk Register.** Case-insensitive search across risk reference, title, cause, event, consequence, category name, BU name *and full hierarchy path*, risk owner name and remediation action title. Filters: Risk Category (Level 1 group), Business Unit (selected + all descendants), Residual Rating, Risk Status, Risk Outlook — dashboards and report sections add Risk Type and Risk Owner. Sorting: title, owner, residual numeric score, target date; default risk reference ascending; clicking a header toggles direction. Two display modes — Compact (condensed management list) and Detailed (Cause/Event/Consequence, control/action detail, and equal-sized Inherent/Residual/Target chips showing `Score | Rating | Impact × Likelihood`). Column visibility is user-selected; an active custom attribute with `showInRegister = true` automatically joins the selectable columns.
+**Risk Register.** Case-insensitive search across risk reference, title, description, cause, event, consequence, category name, BU name *and full hierarchy path*, risk owner name and remediation action title. Filters: Risk Category (Level 1 group), Business Unit (selected + all descendants), Residual Rating, Risk Status, Risk Outlook — dashboards and report sections add Risk Type and Risk Owner. Sorting: title, owner, residual numeric score, target date; default risk reference ascending; clicking a header toggles direction. Two display modes — Compact (condensed management list) and Detailed (Cause/Event/Consequence, control/action detail, and equal-sized Inherent/Residual/Target chips showing `Score | Rating | Impact × Likelihood`). Column visibility is user-selected; an active custom attribute with `showInRegister = true` automatically joins the selectable columns.
 
 **Saved Views** persist search/filter state, sort state, visible columns, Compact/Detailed mode, owning user and `isDefault`. Actions: save current, apply, set default, clear default, remove. One default per user; setting a new default clears the old; the Register auto-applies the current user's default on open; deleting the default leaves the Register on its current state. Saved Views are user-specific and invisible to others.
 
@@ -514,6 +530,8 @@ Print/PDF uses the browser print dialog in Phase 1; Phase 2 recommends server-si
 Sidebar selection switches the workspace from URL/state; unsaved modal drafts do not persist across module changes.
 
 **Branding.** The client company logo (top-right) is uploaded in Risk Administration, stored as a base64 data URL in `AppState` in Phase 1, restored from storage on refresh, and removable back to the placeholder. The **AIZEN cotton-flower logo (top-left) and public-site content belong to Website Administration / Super Admin scope** — a Risk Administrator can change the client logo but not AIZEN's website copy or team members. Phase 2 moves logos to S3/object storage with MIME/size validation, optimisation and signed upload.
+
+**Website Administration** additionally edits the request-demo page copy (headline, description, highlights, consent wording, acknowledgement, contact phone) and holds the **demo-request intake queue**: submissions from `/request-demo`, newest first, read-only apart from a handling status (`New → Contacted → Qualified → Closed`) that saves through the one mutation transaction with its own audit event. A request is marketing intake only — it creates no account, grants no permission and is never deleted. Validation lives in `src/domain/demo-requests`, so Phase 2 runs the identical rules server-side, where they become the authoritative check rather than a convenience.
 
 **Administration audit** covers category, BU, custom attribute, user, role, matrix, branding, SSO, import and reset changes. Administration changes are high-risk privileged actions; Phase 2 audit must carry actor snapshot, before/after, changed fields, reason/ticket, session/request/IP, approval where required, and tamper-evident retention.
 
@@ -612,6 +630,7 @@ Any change to the left column requires retesting the right column:
 | Custom attribute | risk editor, register columns, saved views, report columns, export/import |
 | User deactivation | login, owner pickers, historical display, assignments |
 | Dashboard deletion | report sections and print |
+| Site solution rename or removal | request-demo form choices, stored `demoRequest.solutionIds`, the intake queue |
 | Schema change | old backup import, current data persistence, reset seed |
 
 The referenced build's QA baseline is 305/305 across architecture/build (58), seed/domain (34), public site (31), authentication (32), RBAC (32), Super Admin CMS (15), dashboard (12), register/risk (44), reports (18), administration (16) and migration/persistence/accessibility (13). That baseline records tested behaviour — it does not remove the Phase 1 security limitations or substitute for production penetration and performance testing.

@@ -115,6 +115,7 @@ function risk(overrides: Partial<Risk> = {}): Risk {
     categoryId: 'cat_01', businessUnitId: 'bu_technology', riskOwnerId: 'usr_owner',
     originDate: '2026-01-01', reviewDate: '2027-01-01', targetDate: '2026-07-01',
     status: 'In Progress', responseType: 'Mitigate', outlook: 'Stable',
+    description: '',
     cause: 'c', event: 'e', consequence: 'q', statusNarrative: '',
     inherent: { impact: 4, likelihood: 4 },
     residual: { impact: 3, likelihood: 3 },
@@ -240,10 +241,41 @@ describe('canSeeRisk', () => {
     expect(canSeeRisk(outOfScope, owned)).toBe(false)
   })
 
-  it('applies Business Unit scope before ownership', () => {
-    // Owns the risk, but is scoped to a sibling branch.
+  it('lets ownership grant visibility outside the owner’s Business Unit scope', () => {
+    // Owns the risk, but is scoped to a sibling branch: still sees and edits it.
     const ctx = context(user('usr_owner', [RISK_OWNER_ROLE_ID], ['bu_finance']))
-    expect(canSeeRisk(ctx, owned)).toBe(false)
+    expect(canSeeRisk(ctx, owned)).toBe(true)
+    expect(canEditRisk(ctx, owned)).toBe(true)
+  })
+
+  it('lets control and action owners reach their records outside their scope', () => {
+    const ownedControl = control('c9', 'usr_control')
+    const ownedAction = action('a9', 'usr_action')
+    const target = risk({ id: 'risk_9', riskOwnerId: 'x', controls: [ownedControl], actions: [ownedAction] })
+
+    const controlOwner = context(user('usr_control', [CONTROL_OWNER_ROLE_ID], ['bu_finance']))
+    const actionOwner = context(user('usr_action', [ACTION_OWNER_ROLE_ID], ['bu_finance']))
+
+    expect(canSeeRisk(controlOwner, target)).toBe(true)
+    expect(canEditControl(controlOwner, target, ownedControl)).toBe(true)
+    expect(canSeeRisk(actionOwner, target)).toBe(true)
+    expect(canEditAction(actionOwner, target, ownedAction)).toBe(true)
+  })
+
+  it('does not widen an owner’s view beyond what they own', () => {
+    const ctx = context(user('usr_owner', [RISK_OWNER_ROLE_ID], ['bu_technology']))
+    expect(canSeeRisk(ctx, other)).toBe(false)
+    expect(canEditRisk(ctx, other)).toBe(false)
+  })
+
+  it('keeps Risk Manager and Auditor inside their Business Unit scope', () => {
+    for (const roleId of [RISK_MANAGER_ROLE_ID, AUDITOR_ROLE_ID]) {
+      const narrow = context(user('u', [roleId], ['bu_finance']))
+      const enterprise = context(user('u', [roleId]))
+      expect(canSeeRisk(narrow, owned), roleId).toBe(false)
+      expect(canSeeRisk(enterprise, owned), roleId).toBe(true)
+    }
+    expect(canEditRisk(context(user('u', [RISK_MANAGER_ROLE_ID], ['bu_finance'])), owned)).toBe(false)
   })
 
   it('denies everything without risks:read', () => {

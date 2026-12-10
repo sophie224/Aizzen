@@ -24,7 +24,9 @@ describe('sign-in with each demo account', () => {
     await signInWith(CREDENTIALS.admin.email, CREDENTIALS.admin.password)
 
     expect(await screen.findByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument()
-    expect(screen.getByText('ERM Administrator')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('navigation', { name: 'Primary navigation' })).getByText('ERM Administrator'),
+    ).toBeInTheDocument()
   })
 
   it('loads the correct role for every seeded account', async () => {
@@ -41,7 +43,9 @@ describe('sign-in with each demo account', () => {
       const view = renderApp({ route: '/login' })
       await signInWith(testCase.credentials.email, testCase.credentials.password)
 
-      expect(await screen.findByText(testCase.name)).toBeInTheDocument()
+      // The rail prints the signed-in name and the job title, which coincide
+      // for the seeded Risk Manager account.
+      expect((await screen.findAllByText(testCase.name)).length).toBeGreaterThan(0)
 
       const nav = screen.getByRole('navigation', { name: 'Primary navigation' })
       const adminLink = within(nav).queryByRole('link', { name: 'Administration' })
@@ -69,7 +73,7 @@ describe('sign-in with each demo account', () => {
   })
 
   it('returns the user to the page they were denied', async () => {
-    renderApp({ route: '/app/reports' })
+    renderApp({ route: '/reports' })
     await screen.findByRole('heading', { name: /Sign in/i, level: 1 })
 
     await signInWith(CREDENTIALS.admin.email, CREDENTIALS.admin.password)
@@ -182,7 +186,9 @@ describe('session persistence', () => {
     renderApp({ storage, sessionRepository })
 
     expect(await screen.findByRole('heading', { name: 'Dashboard', level: 1 })).toBeInTheDocument()
-    expect(screen.getByText('ERM Administrator')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('navigation', { name: 'Primary navigation' })).getByText('ERM Administrator'),
+    ).toBeInTheDocument()
   })
 
   it('stores only the user ID — never a credential or token', async () => {
@@ -285,14 +291,24 @@ describe('read-only roles surface no mutation controls', () => {
     await screen.findByRole('navigation', { name: 'Primary navigation' })
 
     const mutationLabels = /^(save|edit|new|add|create|delete|remove)\b/i
+    /*
+     * Saving a personal dashboard or register VIEW is a per-user preference,
+     * not a change to any risk record — every reader may do it, an auditor
+     * included. What must stay absent is anything that edits risk data.
+     */
+    const personalPreference = /^(save view|arrange)/i
     const buttons = screen.getAllByRole('button')
-    const offending = buttons.filter((button) => mutationLabels.test(button.textContent ?? ''))
+    const offending = buttons.filter(
+      (button) =>
+        mutationLabels.test(button.textContent ?? '') &&
+        !personalPreference.test(button.textContent ?? ''),
+    )
 
     expect(offending).toEqual([])
   })
 
   it('leaves the auditor read-only across every module', async () => {
-    renderApp({ signedInAs: SEEDED.auditor, route: '/app/register' })
+    renderApp({ signedInAs: SEEDED.auditor, route: '/register' })
     expect(await screen.findByRole('heading', { name: 'Risk Register', level: 1 })).toBeInTheDocument()
 
     // Administration is the one module an auditor holds `none` on.
@@ -304,7 +320,7 @@ describe('read-only roles surface no mutation controls', () => {
 describe('sign-in page presentation', () => {
   it('states plainly that this is not production security', async () => {
     renderApp({ route: '/login' })
-    expect(await screen.findByText(/not production security/i)).toBeInTheDocument()
+    expect(await screen.findByText(/not production-secure/i)).toBeInTheDocument()
   })
 
   it('labels both fields and marks the password field as a password', async () => {
@@ -324,6 +340,26 @@ describe('sign-in page presentation', () => {
     expect(screen.getByLabelText('Email address')).toHaveValue(CREDENTIALS.admin.email)
     // Still on the sign-in page: filling the form does not authenticate.
     expect(screen.getByRole('heading', { name: /Sign in/i, level: 1 })).toBeInTheDocument()
+  })
+
+  it('returns to the public website from the brand panel link', async () => {
+    renderApp({ route: '/login' })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /Back to website/i }))
+
+    expect(
+      await screen.findByRole('heading', { name: /Turn risk decisions/i, level: 1 }),
+    ).toBeInTheDocument()
+  })
+
+  it('switches language from the sign-in page itself', async () => {
+    renderApp({ route: '/login' })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'KA' }))
+
+    expect(await screen.findByLabelText('ელფოსტის მისამართი')).toBeInTheDocument()
   })
 
   it('renders in Georgian', async () => {

@@ -1,5 +1,6 @@
 import type { AppState, Branding, SsoConfig } from '../../domain/types/index.ts'
 import { SCHEMA_VERSION } from '../../domain/types/index.ts'
+import { createDefaultControlConfig } from '../../domain/controls/index.ts'
 import { createSeedCategories } from './categories.ts'
 import { createSeedMatrix } from './matrix.ts'
 import {
@@ -57,13 +58,30 @@ export function createSeedState(): AppState {
     businessUnits: createSeedBusinessUnits(),
     customAttributes: createSeedCustomAttributes(),
     matrix: createSeedMatrix(),
+    // No superseded configurations yet — version 1 is the live one.
+    matrixVersions: [],
 
     risks: [],
 
+    /*
+     * The Control Register starts empty: controls arrive by manual entry,
+     * framework import or bulk upload (CR-2026 FR-CR-02/03/06). Only the
+     * configurable scales are seeded, so the registers are usable at once.
+     */
+    controls: [],
+    controlDeficiencies: [],
+    controlRiskLinks: [],
+    controlConfig: createDefaultControlConfig(),
+    controlColumnPreferences: [],
+
     savedViews: [],
+    dashboardViews: [],
+    dashboardLayouts: [],
     dashboards: createSeedDashboards(),
     reportTemplates: createSeedReportTemplates(),
     auditEvents: [],
+    // Intake starts empty: demo requests only ever arrive from the public form.
+    demoRequests: [],
 
     branding: createSeedBranding(),
     ssoConfig: createSeedSsoConfig(),

@@ -16,7 +16,7 @@ function config(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     storageAdapter: 'local',
     apiBaseUrl: 'https://rm.example.com/api',
-    authServiceUrl: '',
+    controlRegistersEnabled: true,
     ...overrides,
   }
 }

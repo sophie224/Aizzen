@@ -1,4 +1,5 @@
 import { canReparent, descendantIds, effectiveScope } from '../business-units/index.ts'
+import { AUDITOR_ROLE_ID, RISK_MANAGER_ROLE_ID, isAdministrator } from '../permissions/index.ts'
 import type {
   AppState,
   BusinessUnit,
@@ -211,6 +212,28 @@ export function duplicateEmailIds(user: User, users: readonly User[]): string[] 
   return users
     .filter((candidate) => candidate.id !== user.id && candidate.email.trim().toLowerCase() === normalised)
     .map((candidate) => candidate.id)
+}
+
+/**
+ * True when a Risk Manager or Auditor would see only part of the organisation.
+ *
+ * Both roles see every risk inside their effective Business Unit scope
+ * (ARCHITECTURE.md §5.3). Enterprise-wide coverage means granting the
+ * top-level unit; anything less is legitimate (a divisional risk manager, a
+ * scoped audit) but easy to do by accident, so the user editor warns about it.
+ * Administrators are unrestricted by scope and never trigger the warning.
+ */
+export function hasPartialOversightScope(
+  user: User,
+  businessUnits: readonly BusinessUnit[],
+): boolean {
+  if (isAdministrator(user)) return false
+  const oversees =
+    user.roleIds.includes(RISK_MANAGER_ROLE_ID) || user.roleIds.includes(AUDITOR_ROLE_ID)
+  if (!oversees || businessUnits.length === 0) return false
+
+  const covered = new Set(effectiveScope(businessUnits, user.businessUnitIds))
+  return businessUnits.some((unit) => !covered.has(unit.id))
 }
 
 // --- roles ------------------------------------------------------------------

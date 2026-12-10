@@ -9,10 +9,11 @@ import {
   type DashboardContext,
 } from '../../domain/dashboard/index.ts'
 import { canAccess, visibleRisks } from '../../domain/permissions/index.ts'
+import { ratingLevels, ratingName } from '../../domain/risk-engine/index.ts'
 import { buildRegisterIndex, level1Groups } from '../../domain/register/index.ts'
 import {
+  CHART_TYPES,
   OUTLOOKS,
-  RATING_LABELS,
   RISK_STATUSES,
   RISK_TYPES,
   WIDGET_GROUPINGS,
@@ -20,10 +21,15 @@ import {
   WIDGET_SPANS,
   WIDGET_TYPES,
 } from '../../domain/types/enums.ts'
-import type { Dashboard, DashboardWidget, RiskFilters } from '../../domain/types/index.ts'
+import type { Dashboard, DashboardWidget, RiskFilters, RatingMatrix } from '../../domain/types/index.ts'
 import { pickNamed, useTranslation, type TranslationKey } from '../../i18n/index.ts'
 import { useCurrentUser } from '../../app/session/use-current-user.ts'
+import { AnalyticsDashboard } from './analytics-dashboard.tsx'
+import { resolveCssColor } from '../../ui/resolve-color.ts'
+import { ChartGlyph } from './chart-glyph.tsx'
+import { computeChartData, type ChartData } from '../../domain/dashboard/series.ts'
 import { WidgetBody } from './dashboard-widget.tsx'
+import { localIsoDate } from '../../domain/dates/index.ts'
 import './dashboards.css'
 
 /*
@@ -48,7 +54,14 @@ function blankDashboard(id: string): Dashboard {
   }
 }
 
-export function DashboardPage() {
+/**
+ * The configurable dashboard builder (ARCHITECTURE.md §8.3).
+ *
+ * Retained alongside the CR-004 analytics dashboard: report templates bind
+ * their dashboard sections to these definitions, so removing the builder would
+ * break Reports.
+ */
+export function ConfigurableDashboards() {
   const { t, language } = useTranslation()
   const { state } = useAppData()
   const store = useAppDataStore()
@@ -99,7 +112,7 @@ export function DashboardPage() {
     index,
     auditEvents: state.auditEvents,
     dashboards: state.dashboards,
-    today: new Date().toISOString().slice(0, 10),
+    today: localIsoDate(new Date()),
     language,
   }
 
@@ -228,6 +241,7 @@ export function DashboardPage() {
           categories={level1Groups(state.categories)}
           units={flattenTree(state.businessUnits, { includeInactive: false })}
           owners={state.users.filter((candidate) => candidate.status === 'Active')}
+          matrix={state.matrix}
           language={language}
         />
       ) : null}
@@ -252,6 +266,20 @@ export function DashboardPage() {
               {editing && canEdit ? (
                 <WidgetSettings
                   widget={widget}
+                  series={
+                    widget.type === 'distribution'
+                      ? computeChartData(
+                          filtered,
+                          widget.grouping ?? 'rating',
+                          widget.breakdown,
+                          dashboardContext,
+                          {
+                            totalLabel: t(`grouping.${widget.grouping ?? 'rating'}` as TranslationKey),
+                            seriesColors: widget.seriesColors,
+                          },
+                        )
+                      : null
+                  }
                   position={position}
                   total={dashboard.widgets.length}
                   onPatch={(changes) => {
@@ -300,6 +328,8 @@ function DashboardSettings(props: {
   categories: readonly string[]
   units: readonly { unit: { id: string; nameEn: string; nameKa: string }; depth: number }[]
   owners: readonly { id: string; name: string }[]
+  /** Rating filter options read their names from the saved configuration. */
+  matrix: RatingMatrix
   language: 'en' | 'ka'
 }) {
   const { t } = useTranslation()
@@ -364,7 +394,12 @@ function DashboardSettings(props: {
           <span>{t('register.filter.residualRating')}</span>
           <select value={dashboard.filters.residualRating ?? ''} onChange={(event) => { props.onFilter('residualRating', event.target.value) }}>
             <option value="">{t('register.filter.all')}</option>
-            {RATING_LABELS.map((rating) => <option key={rating} value={rating}>{rating}</option>)}
+            {/* Keyed by the stable rating key; the label is configured (CR-003). */}
+            {ratingLevels(props.matrix).map((level) => (
+              <option key={level.key} value={level.key}>
+                {ratingName(props.matrix, level.key, props.language)}
+              </option>
+            ))}
           </select>
         </label>
 
@@ -400,6 +435,8 @@ function DashboardSettings(props: {
 
 function WidgetSettings(props: {
   widget: DashboardWidget
+  /** Resolved chart data, so colour controls can be listed per series. */
+  series: ChartData | null
   position: number
   total: number
   onPatch: (changes: Partial<DashboardWidget>) => void
@@ -486,6 +523,94 @@ function WidgetSettings(props: {
         </label>
       ) : null}
 
+      {widget.type === 'distribution' ? (
+        <>
+          {/*
+            * Chart type picker (CR-2026-014 FR-01). Radios, not a select: the
+            * ten shapes are shown as a grid of glyphs grouped by family, and a
+            * radio group is already keyboard-operable and announces its state.
+            */}
+          <fieldset className="chart-picker">
+            <legend>{t('dash.widget.chartType')}</legend>
+            <div className="chart-picker__grid">
+              <label className="chart-picker__option">
+                <input
+                  type="radio"
+                  name={`${widget.id}-chart`}
+                  checked={!widget.chartType}
+                  onChange={() => { props.onPatch({ chartType: undefined }) }}
+                />
+                <ChartGlyph type={null} />
+                <span>{t('dash.widget.chartList')}</span>
+              </label>
+
+              {CHART_TYPES.map((type) => (
+                <label key={type} className="chart-picker__option">
+                  <input
+                    type="radio"
+                    name={`${widget.id}-chart`}
+                    checked={widget.chartType === type}
+                    onChange={() => { props.onPatch({ chartType: type }) }}
+                  />
+                  <ChartGlyph type={type} />
+                  <span>{t(`chart.${type}` as TranslationKey)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          {/* The series dimension: what the stack or the line set is made of. */}
+          <label>
+            <span>{t('dash.widget.breakdown')}</span>
+            <select
+              aria-label={`${name} ${t('dash.widget.breakdown')}`}
+              value={widget.breakdown ?? ''}
+              onChange={(event) => {
+                const value = event.target.value
+                props.onPatch({ breakdown: value === '' ? undefined : (value as DashboardWidget['breakdown']) })
+              }}
+            >
+              <option value="">{t('dash.widget.breakdownNone')}</option>
+              {WIDGET_GROUPINGS.map((grouping) => (
+                <option key={grouping} value={grouping}>{t(`grouping.${grouping}` as TranslationKey)}</option>
+              ))}
+            </select>
+          </label>
+
+          {/*
+            * One colour control per series — or per SLICE for pie and doughnut,
+            * which plot categories rather than series (FR-04). A rating series
+            * is omitted: its colour is the configured matrix colour, so a level
+            * looks the same on every surface (CR-003).
+            */}
+          {props.series ? (
+            <fieldset className="widget-series">
+              <legend>{t('dash.widget.seriesColour')}</legend>
+              <div className="widget-series__list">
+                {(widget.chartType === 'pie' || widget.chartType === 'doughnut'
+                  ? props.series.points.map((point) => ({ key: point.key, label: point.name, color: point.color ?? '' }))
+                  : props.series.series
+                ).map((entry) => (
+                  <label key={entry.key} className="widget-series__item">
+                    <input
+                      type="color"
+                      aria-label={`${entry.label} ${t('dash.widget.seriesColour')}`}
+                      value={resolveCssColor(entry.color)}
+                      onChange={(event) => {
+                        props.onPatch({
+                          seriesColors: { ...widget.seriesColors, [entry.key]: event.target.value },
+                        })
+                      }}
+                    />
+                    <span>{entry.label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+        </>
+      ) : null}
+
       {widget.type === 'heatmap' || widget.type === 'topRisks' ? (
         <label>
           <span>{t('dash.widget.scoreBasis')}</span>
@@ -516,12 +641,19 @@ function WidgetSettings(props: {
       ) : null}
 
       <div className="dash-widget__actions">
-        <button type="button" disabled={props.position === 0} onClick={() => { props.onMove(props.position - 1) }}>
+        {/* A disabled control states why, rather than just going grey. */}
+        <button
+          type="button"
+          disabled={props.position === 0}
+          title={props.position === 0 ? t('dash.widget.atStart') : undefined}
+          onClick={() => { props.onMove(props.position - 1) }}
+        >
           {t('dash.widget.moveUp')}
         </button>
         <button
           type="button"
           disabled={props.position === props.total - 1}
+          title={props.position === props.total - 1 ? t('dash.widget.atEnd') : undefined}
           onClick={() => { props.onMove(props.position + 1) }}
         >
           {t('dash.widget.moveDown')}
@@ -530,5 +662,41 @@ function WidgetSettings(props: {
         <button type="button" onClick={props.onRemove}>{t('editor.remove')}</button>
       </div>
     </div>
+  )
+}
+
+
+/*
+ * Dashboard module shell (CR-004).
+ *
+ * Analytics is the module's front door: a fixed widget set over the Risk
+ * Register. The configurable dashboards stay one tab away because report
+ * templates render them.
+ */
+export function DashboardPage() {
+  const { t } = useTranslation()
+  const [tab, setTab] = useState<'analytics' | 'custom'>('analytics')
+
+  return (
+    <>
+      <div className="dash-tabs" role="tablist" aria-label={t('page.dashboard.title')}>
+        {(['analytics', 'custom'] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className="dash-tabs__tab"
+            onClick={() => {
+              setTab(id)
+            }}
+          >
+            {t(id === 'analytics' ? 'dash.tab.analytics' : 'dash.tab.custom')}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'analytics' ? <AnalyticsDashboard /> : <ConfigurableDashboards />}
+    </>
   )
 }

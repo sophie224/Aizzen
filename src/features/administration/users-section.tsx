@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAppData, useAppDataStore } from '../../data/app-data-context.ts'
 import {
   duplicateEmailIds,
+  hasPartialOversightScope,
   splitScope,
   validateUser,
   type ValidationIssue,
@@ -88,6 +89,7 @@ export function UsersSection() {
   const scope = draft ? splitScope(state.businessUnits, draft.businessUnitIds) : null
   const effectiveCount = draft ? effectiveScope(state.businessUnits, draft.businessUnitIds).length : 0
   const duplicates = draft ? duplicateEmailIds(draft, state.users) : []
+  const partialOversight = draft ? hasPartialOversightScope(draft, state.businessUnits) : false
 
   const toggleScope = (unitId: string) => {
     if (!draft) return
@@ -184,6 +186,11 @@ export function UsersSection() {
           {/* Non-blocking: Phase 1 does not enforce email uniqueness. */}
           {duplicates.length > 0 ? (
             <p className="admin-warning" role="status">{t('admin.user.duplicateEmail')}</p>
+          ) : null}
+
+          {/* Non-blocking: a scoped Risk Manager or Auditor is allowed, but rarely intended. */}
+          {partialOversight ? (
+            <p className="admin-warning" role="status">{t('admin.user.partialOversightScope')}</p>
           ) : null}
 
           <div className="admin-form">
