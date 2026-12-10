@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const OUT = '/private/tmp/claude-502/-Users-SOPHIKO-Desktop-Aizzen/2cad2133-a22c-4015-8b55-0eaed18c403a/scratchpad/shots/charts'
+const OUT = 'test-results/shots/charts'
 
 const TYPES = ['column', 'columnStacked', 'columnPct', 'bar', 'barStacked', 'barPct', 'line', 'area', 'pie', 'doughnut'] as const
 

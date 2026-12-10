@@ -8,7 +8,7 @@ Guidance for Claude Code working in this repository. Read `ARCHITECTURE.md` for 
 
 Aizzen Risk Management (RM) web platform: a bilingual (ქართული / English) Enterprise Risk Management SPA for a risk register, inherent/residual/target assessment, controls, remediation actions, acceptance, dashboards and reports, plus an OU-style Administration module and a public-site CMS.
 
-The work in progress is a **refactor**: `app.html` (a single 2.5 MB file, React via `React.createElement`, `schemaVersion: 7`) is being reorganised into a modular React + TypeScript SPA under `src/`, with a Phase 2 backend cutover path.
+The work in progress is a **refactor** of the legacy single-file `app.html` (2.5 MB, React via `React.createElement`, `schemaVersion: 7`) into a modular React + TypeScript SPA under `src/`, with a Phase 2 backend cutover path. The legacy file has been removed from the repository; `fixtures/legacy-state.json` is the frozen parity baseline.
 
 **Spec:** `docs/RM_Platform.pdf` — 74 pages: PRD (pp. 1–7) + as-built addendum manuals (pp. 8–74).
 
@@ -27,16 +27,21 @@ The work in progress is a **refactor**: `app.html` (a single 2.5 MB file, React 
 | Module system | ESM (`"type": "module"`) | `verbatimModuleSyntax`, `moduleResolution: bundler` |
 | Target | `es2023`, DOM | `jsx: react-jsx` |
 
-**Not yet installed but implied by the architecture** — add deliberately in M1, do not assume they exist: router, session/UI store (Zustand-style), server-state/query layer, Vitest + Testing Library, Playwright.
+Also installed: React Router (routing), Zustand (session/UI store), Vitest + Testing Library (unit/component tests), Playwright (e2e), Stylelint. There is no server-state/query library yet — add one deliberately with the API adapter (M17).
 
 ### Scripts
 
 ```
-npm run dev       # vite dev server
+npm run dev       # vite dev server, http://localhost:5173/Aizzen/
 npm run build     # tsc -b && vite build
-npm run lint      # eslint .
+npm run lint      # eslint .  (lint:css runs stylelint)
+npm test          # vitest
+npm run e2e       # playwright, own dev server on port 5180 at base "/"
+npm run verify    # lint + lint:css + typecheck + test + build
 npm run preview   # vite preview
 ```
+
+The deploy workflow (`.github/workflows/deploy.yml`) runs lint, typecheck and unit tests before building; a failing check blocks the deploy. The URL sub-path comes only from Vite's `base` (`VITE_BASE_PATH`, default `/Aizzen/`); the router reads it via `import.meta.env.BASE_URL` — never hard-code `/Aizzen` elsewhere.
 
 ### Compiler flags already enforced
 
@@ -226,12 +231,12 @@ docs/Request_for_Change_Control_Registers.pdf  the CR-2026 change request
 docs/RM_Platform.pdf the spec — source of truth
 index.html          Vite entry
 src/                the refactored SPA (in progress)
-public/             favicon.svg, icons.svg
+public/             favicon.svg
 ARCHITECTURE.md     system design, data models, module boundaries
 PLAN.md             ordered milestones with acceptance criteria
 ```
 
-`README.md` is still the stock Vite template text and should be replaced when the SPA is real.
+`docs/DESIGN-UPLIFT-REQUEST-v2.md` is the design uplift request (UI/UX only; no functional changes).
 
 ---
 

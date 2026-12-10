@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-const OUT = '/private/tmp/claude-502/-Users-SOPHIKO-Desktop-Aizzen/2cad2133-a22c-4015-8b55-0eaed18c403a/scratchpad/shots/cr005'
+const OUT = 'test-results/shots/cr005'
 
 async function signIn(page: Page) {
   await page.goto('/login')

@@ -119,3 +119,20 @@ describe('resolveSessionUser', () => {
     expect(resolveSessionUser(USERS, null)).toBeNull()
   })
 })
+
+describe('authenticate edge cases', () => {
+  it('prefers the active account when an email is shared with a deactivated one', () => {
+    const users = [
+      user({ id: 'usr_old', status: 'Inactive', password: 'Old#2026' }),
+      user({ id: 'usr_new', password: 'New#2026' }),
+    ]
+    expect(findUserByEmail(users, 'admin@erm.local')?.id).toBe('usr_new')
+    const result = authenticate(users, { email: 'admin@erm.local', password: 'New#2026' })
+    expect(result.ok && result.user.id).toBe('usr_new')
+  })
+
+  it('refuses an account whose password is blank, even with a blank attempt', () => {
+    const users = [user({ password: '' })]
+    expect(authenticate(users, { email: 'admin@erm.local', password: '' }).ok).toBe(false)
+  })
+})

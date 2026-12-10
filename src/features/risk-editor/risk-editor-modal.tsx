@@ -274,6 +274,10 @@ function RiskEditor({ risk, initialTab, onClose, onSaved, state, user, context }
 
       onSaved?.(result.risk)
       onClose()
+    } catch {
+      // The write failed (e.g. browser storage is full). Keep the dialog and
+      // the draft open so nothing typed is lost, and say why.
+      setErrors([{ field: 'save', messageKey: 'editor.error.saveFailed' }])
     } finally {
       setSaving(false)
     }

@@ -1,6 +1,10 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const BASE_URL = 'http://localhost:5173'
+// The suite runs the dev server at the root (VITE_BASE_PATH=/) so specs can
+// use plain paths like '/login'. Port 5180, not Vite's 5173, so a dev server
+// left running (this app's or another project's) is never mistaken for it.
+const PORT = process.env.E2E_PORT ?? '5180'
+const BASE_URL = `http://localhost:${PORT}`
 
 export default defineConfig({
   testDir: './e2e',
@@ -20,7 +24,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run dev',
+    command: `npm run dev -- --port ${PORT} --strictPort`,
+    env: { VITE_BASE_PATH: '/' },
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
   },

@@ -290,6 +290,10 @@ export const dictionary = {
   'editor.unsaved.keep': { en: 'Keep editing', ka: 'რედაქტირების გაგრძელება' },
   'editor.summary.flow': { en: 'Score summary', ka: 'ქულების შეჯამება' },
   'editor.errorSummary': { en: 'Fix the following before saving:', ka: 'შენახვამდე გაასწორეთ შემდეგი:' },
+  'editor.error.saveFailed': {
+    en: 'The risk could not be saved — browser storage may be full. Your changes are still here; try again.',
+    ka: 'რისკი ვერ შეინახა — შესაძლოა ბრაუზერის მეხსიერება სავსეა. ცვლილებები შენარჩუნებულია; სცადეთ თავიდან.',
+  },
   'editor.error.title': { en: 'A risk title is required.', ka: 'რისკის სათაური სავალდებულოა.' },
   'editor.error.category': { en: 'Select a category.', ka: 'აირჩიეთ კატეგორია.' },
   'editor.error.riskOwner': { en: 'Select a risk owner.', ka: 'აირჩიეთ რისკის მფლობელი.' },

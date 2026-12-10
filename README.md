@@ -1,75 +1,77 @@
-# React + TypeScript + Vite
+# AIZEN Risk & Compliance
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A bilingual (English / ქართული) Enterprise Risk Management web app: risk
+register, inherent / residual / target assessment on a configurable 5×5
+matrix, controls and the control deficiency register, remediation actions,
+risk acceptance, dashboards and reports, plus OU-style user and access
+administration and a small public-site CMS.
 
-Currently, two official plugins are available:
+**Live demo:** https://sophie224.github.io/Aizzen/
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+> **Phase 1 is a browser-only prototype.** All data lives in the browser's
+> `localStorage`, sign-in uses plain-text demo credentials, and the access
+> rules run client-side. It is a workflow simulation, not a security
+> boundary — never put real personal or business data into it. See
+> [`docs/SECURITY-PHASE-1.md`](docs/SECURITY-PHASE-1.md).
 
-## React Compiler
+## Getting started
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Requires Node.js 20.19+ or 22+.
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm ci
+npm run dev        # http://localhost:5173/Aizzen/
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+The dev server starts from the bundled demo dataset. Pick an account from
+**Demo accounts** on the sign-in page.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Scripts
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+| Command | What it does |
+|---|---|
+| `npm run dev` | Vite dev server |
+| `npm run build` | Typecheck and production build into `dist/` |
+| `npm run preview` | Serve the production build |
+| `npm test` | Unit and component tests (Vitest) |
+| `npm run e2e` | Playwright end-to-end tests (own dev server on port 5180) |
+| `npm run lint` / `npm run lint:css` | ESLint / Stylelint |
+| `npm run typecheck` | `tsc -b` |
+| `npm run verify` | Everything above except e2e, in order |
+
+## Configuration
+
+Copy `.env.example` to `.env` to override defaults. Every `VITE_*` value is
+compiled into the public bundle, so never put a secret there.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `VITE_BASE_PATH` | `/Aizzen/` | URL sub-path the app is served from. Read by `vite.config.ts`, so set it in the shell (`VITE_BASE_PATH=/ npm run build`), not in `.env` |
+| `VITE_LOAD_DEMO_DATA` | off | Start an empty browser from the demo dataset in production builds |
+| `VITE_STORAGE_ADAPTER` | `local` | `local`, `onPremiseApi` or `awsApi` |
+| `VITE_API_BASE_URL` | — | API origin for the API adapters |
+| `VITE_FEATURE_CONTROL_REGISTERS` | `on` | `off` hides the Control Registers |
+
+## Deployment
+
+Every push to `design-refactor` runs lint, typecheck and unit tests, then
+builds and publishes to GitHub Pages
+([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)). A failing
+check stops the deploy.
+
+## Project layout
 
 ```
+src/app        routes, shell, guards, session
+src/features   feature modules (register, risk editor, dashboards, …)
+src/domain     pure business logic: risk engine, permissions, BU tree, validation
+src/data       repository, localStorage adapter, migration, seed
+src/i18n       dictionary and language helpers
+src/ui         shared design primitives
+e2e            Playwright tests
+docs           specification, change requests, security notes
+```
+
+[`ARCHITECTURE.md`](ARCHITECTURE.md) describes the design and business rules,
+[`PLAN.md`](PLAN.md) the milestones, and [`CLAUDE.md`](CLAUDE.md) the
+conventions for contributors.

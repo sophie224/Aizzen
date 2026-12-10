@@ -43,7 +43,11 @@ export function normalizeEmail(email: string): string {
 /** Finds a directory entry by normalized email, active or not. */
 export function findUserByEmail(users: readonly User[], email: string): User | undefined {
   const normalized = normalizeEmail(email)
-  return users.find((candidate) => normalizeEmail(candidate.email) === normalized)
+  const matches = users.filter((candidate) => normalizeEmail(candidate.email) === normalized)
+  // Email uniqueness is not enforced in Phase 1. When an address is shared,
+  // prefer the active account, so a deactivated duplicate listed first cannot
+  // lock its active twin out.
+  return matches.find((candidate) => candidate.status === 'Active') ?? matches[0]
 }
 
 /**
@@ -58,6 +62,8 @@ export function authenticate(users: readonly User[], credentials: Credentials): 
   if (!user) return { ok: false, reason: 'invalidCredentials' }
   // An inactive account can never sign in, whatever the password.
   if (user.status !== 'Active') return { ok: false, reason: 'invalidCredentials' }
+  // An account with no password set can never be signed into with a blank one.
+  if (user.password.length === 0) return { ok: false, reason: 'invalidCredentials' }
   if (user.password !== credentials.password) return { ok: false, reason: 'invalidCredentials' }
 
   return { ok: true, user }

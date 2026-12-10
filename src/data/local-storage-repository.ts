@@ -51,15 +51,20 @@ export class LocalStorageRepository implements AppRepository {
   async getState(): Promise<AppState> {
     const raw = this.#storage.getItem(this.#key)
 
-    // if (raw === null) {
-    //   const seeded = createSeedState()
-    //   this.#write(seeded)
-    //   return Promise.resolve(seeded)
-    // }
     if (raw === null) {
       let initialState = createSeedState()
 
-      if (import.meta.env.DEV || import.meta.env.VITE_LOAD_DEMO_DATA === 'true') {
+      /*
+       * The dev server and the public demo (VITE_LOAD_DEMO_DATA=true) start
+       * from the bundled legacy dataset so there is something to look at.
+       * Tests are excluded: Vitest also sets DEV, and the suites assert
+       * against the clean seed.
+       */
+      const isTestRun = import.meta.env.MODE === 'test'
+      const loadDemoData =
+        (import.meta.env.DEV && !isTestRun) || import.meta.env.VITE_LOAD_DEMO_DATA === 'true'
+
+      if (loadDemoData) {
         const { default: fixture } = await import('../../fixtures/legacy-state.json')
         const outcome = migrateState(fixture)
 

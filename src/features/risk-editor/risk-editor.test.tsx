@@ -19,8 +19,12 @@ import { RegisterPage } from '../register/register-page.tsx'
 
 class MemoryStorage implements StorageLike {
   readonly map = new Map<string, string>()
+  failWrites = false
   getItem(key: string) { return this.map.get(key) ?? null }
-  setItem(key: string, value: string) { this.map.set(key, value) }
+  setItem(key: string, value: string) {
+    if (this.failWrites) throw new Error('QuotaExceededError')
+    this.map.set(key, value)
+  }
   removeItem(key: string) { this.map.delete(key) }
 }
 
@@ -258,6 +262,23 @@ describe('creating a risk', () => {
 
     const created = persisted().risks.find((risk) => risk.title === 'A brand new risk')
     expect(created?.ref).toMatch(/^[A-Z]+-\d{3}$/)
+  })
+
+  it('keeps the dialog and the draft open when the save cannot be written', async () => {
+    renderRegister()
+    const user = await openNewRisk()
+    await fillRequired(user)
+
+    storage.failWrites = true
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    const dialog = screen.getByRole('dialog')
+    expect(await within(dialog).findByText(/could not be saved/i)).toBeInTheDocument()
+    expect(persisted().risks).toHaveLength(1)
+
+    // Nothing typed is lost: the draft is still in the form.
+    await user.click(within(dialog).getByRole('tab', { name: 'Structured risk description' }))
+    expect(within(dialog).getByLabelText('Cause')).toHaveValue('A cause')
   })
 
   it('opens the history with an initial snapshot', async () => {
