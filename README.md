@@ -59,6 +59,11 @@ builds and publishes to GitHub Pages
 ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)). A failing
 check stops the deploy.
 
+The same repository can also be deployed on **Vercel**: import it as a
+project and keep the defaults. [`vercel.json`](vercel.json) builds the app
+at the root path (`VITE_BASE_PATH=/`) with the demo dataset and rewrites
+every route to `index.html`, so deep links and page refreshes work.
+
 ## Project layout
 
 ```
